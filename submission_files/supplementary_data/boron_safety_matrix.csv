@@ -1,0 +1,9 @@
+scenario,urea_rate_kg_ha,w_c_pct,w_b_pct,shell_mass_kg_ha,b_deca_kg_ha,b_anhyd_kg_ha,floodwater_b_deca_mg_l,soil_15cm_b_deca_mg_kg,soil_10yr_b_deca_mg_kg,pass_035_deca,pass_035_anhyd
+SBPKP base,80.0,12.0,8.0,10.91,0.099,0.1876,0.198,0.0528,1.056,True,True
+SBPKP high-load,80.0,15.0,10.0,14.12,0.1601,0.3034,0.32,0.0854,1.708,True,True
+MADA average,140.0,12.0,8.0,19.09,0.1732,0.3282,0.346,0.0924,1.847,True,True
+MADA high-borax,140.0,12.0,10.0,19.09,0.2165,0.4103,0.433,0.1155,2.309,True,False
+MADA thick-shell,140.0,15.0,8.0,24.71,0.2241,0.4248,0.448,0.1195,2.391,True,False
+High-input base,200.0,12.0,8.0,27.27,0.2474,0.4689,0.495,0.1319,2.639,True,False
+High-input thick,200.0,15.0,8.0,35.29,0.3202,0.6068,0.64,0.1708,3.415,True,False
+High-input max,200.0,15.0,10.0,35.29,0.4002,0.7585,0.8,0.2134,4.269,False,False

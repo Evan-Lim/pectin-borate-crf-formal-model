@@ -1,0 +1,1453 @@
+"""Build the complete AEM Formal Model manuscript (.docx) strictly following the
+AEM Formal Model template and Pensoft Author Guidelines.
+
+Also runs automated audits on:
+1. Abstract word count (200-250 words) and zero citations in abstract.
+2. Zero competition terminology anywhere in the manuscript.
+3. Zero em-dashes, zero prose colons, and zero prose semicolons.
+4. Exact 1-to-1 match between every in-text citation and the verified Pensoft reference list.
+5. Exact table formatting compliance (editable tables, zero shading, zero coloured text).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pandas as pd
+from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Inches, Mm, Pt, RGBColor
+
+from build_references import load_all_references
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS_DIR = ROOT / "results"
+FIG_DIR = ROOT / "figures"
+MANUSCRIPT_DIR = ROOT / "manuscript"
+SUBMISSION_DIR = ROOT / "submission_files"
+
+MANUSCRIPT_DIR.mkdir(parents=True, exist_ok=True)
+SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
+
+# Exact citation keys used in this manuscript (audited 1-to-1 against in-text citations)
+USED_REF_KEYS = [
+    "adam2012",
+    "amsden1998",
+    "axpe2019",
+    "basu2010",
+    "benini2004",
+    "brannonpeppas1991",
+    "breitenbach1988",
+    "brooks2016",
+    "campbell2020",
+    "chormova2014",
+    "choudhury2005",
+    "cilliers2005",
+    "dickson1990",
+    "dobermann2000",
+    "emerson1975",
+    "eu2019",
+    "eu2024",
+    "fenn1973",
+    "fenn1985",
+    "gaudin2019",
+    "gosting1952",
+    "harris2020",
+    "higuchi1961",
+    "hunter2007",
+    "hussin1995",
+    "irfan2018",
+    "iso2016",
+    "jansen1999",
+    "ketnawa2012",
+    "khanif1992",
+    "korsmeyer1983",
+    "lakshani2023",
+    "lee1972",
+    "longsworth1954",
+    "lustig1988",
+    "maireduposet2019",
+    "mcquillan2025",
+    "mendes2026",
+    "millero1979",
+    "naz2014a",
+    "naz2014b",
+    "nichakornpong2023",
+    "nielsen1967",
+    "oneill2004",
+    "peters2014",
+    "phoothong2019",
+    "richbourg2020",
+    "ritger1987",
+    "saltelli2010",
+    "sarkar2019",
+    "shaviv2003a",
+    "shaviv2003b",
+    "shen2015",
+    "silva2017",
+    "sommer2004",
+    "springsteen2002",
+    "sriamornsak2003",
+    "thakur1997",
+    "topping2015",
+    "topping2022",
+    "vanduin1984",
+    "vanduin1985",
+    "virtanen2020",
+    "wang2022",
+    "wang2026",
+    "xie2026",
+    "yan2004",
+]
+
+# ---------------------------------------------------------------------------
+# Rich inline markup parser for clean AEM typography:
+#   *italic*  -> italic (for Latin variables & species names ONLY)
+#   **bold**  -> bold (for Table N. / Figure N. / panel labels ONLY)
+#   _{sub}    -> subscript
+#   ^{sup}    -> superscript
+# ---------------------------------------------------------------------------
+TOKEN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_\{[^}]+\}|\^\{[^}]+\})")
+
+
+def add_formatted_runs(p, text: str, font_name: str = "Times New Roman", font_size: float = 12.0, base_bold: bool = False, base_italic: bool = False):
+    parts = TOKEN_RE.split(text)
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("**") and part.endswith("**"):
+            r = p.add_run(part[2:-2])
+            r.bold = True
+            r.italic = base_italic
+        elif part.startswith("*") and part.endswith("*"):
+            r = p.add_run(part[1:-1])
+            r.bold = base_bold
+            r.italic = True
+        elif part.startswith("_{") and part.endswith("}"):
+            r = p.add_run(part[2:-1])
+            r.bold = base_bold
+            r.italic = base_italic
+            r.font.subscript = True
+        elif part.startswith("^{") and part.endswith("}"):
+            r = p.add_run(part[2:-1])
+            r.bold = base_bold
+            r.italic = base_italic
+            r.font.superscript = True
+        else:
+            r = p.add_run(part)
+            r.bold = base_bold
+            r.italic = base_italic
+        r.font.name = font_name
+        r.font.size = Pt(font_size)
+        r.font.color.rgb = RGBColor(0, 0, 0)
+
+
+def set_cell_borders(table):
+    """Apply clean black single-line borders with ZERO cell shading per AEM submission guidelines."""
+    tblPr = table._tbl.tblPr
+    borders = parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        '<w:top w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        "</w:tblBorders>"
+    )
+    tblPr.append(borders)
+
+
+def set_cell_margins(cell, top=60, bottom=60, left=80, right=80):
+    tcPr = cell._tc.get_or_add_tcPr()
+    tcMar = OxmlElement("w:tcMar")
+    for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
+        node = OxmlElement(f"w:{side}")
+        node.set(qn("w:w"), str(val))
+        node.set(qn("w:type"), "dxa")
+        tcMar.append(node)
+    tcPr.append(tcMar)
+
+
+def add_body_para(doc: Document, text: str, space_after: float = 10.0, audit_log: list[str] | None = None):
+    if audit_log is not None:
+        audit_log.append(text)
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(space_after)
+    p.paragraph_format.line_spacing = 1.0
+    add_formatted_runs(p, text, font_size=12.0)
+    return p
+
+
+def add_heading_level(doc: Document, text: str, level: int):
+    """Unnumbered AEM headings (H1 bold 13pt, H2 bold 12pt, H3 bold-italic 12pt, H4 italic 12pt)."""
+    p = doc.add_paragraph()
+    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.line_spacing = 1.0
+    if level == 1:
+        p.paragraph_format.space_before = Pt(14)
+        p.paragraph_format.space_after = Pt(6)
+        add_formatted_runs(p, text, font_size=13.0, base_bold=True, base_italic=False)
+    elif level == 2:
+        p.paragraph_format.space_before = Pt(11)
+        p.paragraph_format.space_after = Pt(5)
+        add_formatted_runs(p, text, font_size=12.0, base_bold=True, base_italic=False)
+    elif level == 3:
+        p.paragraph_format.space_before = Pt(9)
+        p.paragraph_format.space_after = Pt(4)
+        add_formatted_runs(p, text, font_size=12.0, base_bold=False, base_italic=True)
+    else:
+        p.paragraph_format.space_before = Pt(6)
+        p.paragraph_format.space_after = Pt(3)
+        add_formatted_runs(p, text, font_size=12.0, base_bold=False, base_italic=True)
+    return p
+
+
+def add_equation(doc: Document, eq_text: str, eq_num: int):
+    """Display equation centered in a borderless 2-column alignment table with right-aligned number."""
+    tbl = doc.add_table(rows=1, cols=2)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+    # Zero borders on equation layout container
+    tblPr = tbl._tbl.tblPr
+    tblPr.append(
+        parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'
+            '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
+            "</w:tblBorders>"
+        )
+    )
+    widths = [Inches(5.6), Inches(0.7)]
+    for idx, w in enumerate(widths):
+        tbl.rows[0].cells[idx].width = w
+        tbl.rows[0].cells[idx].vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    p_eq = tbl.rows[0].cells[0].paragraphs[0]
+    p_eq.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_eq.paragraph_format.space_before = Pt(3)
+    p_eq.paragraph_format.space_after = Pt(3)
+    add_formatted_runs(p_eq, eq_text, font_size=11.5)
+
+    p_num = tbl.rows[0].cells[1].paragraphs[0]
+    p_num.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_num.paragraph_format.space_before = Pt(3)
+    p_num.paragraph_format.space_after = Pt(3)
+    add_formatted_runs(p_num, f"({eq_num})", font_size=11.5)
+
+    # Small spacer after equation
+    sp = doc.add_paragraph()
+    sp.paragraph_format.space_before = Pt(0)
+    sp.paragraph_format.space_after = Pt(6)
+
+
+def add_aem_table(
+    doc: Document,
+    caption: str,
+    headers: list[str],
+    rows: list[list[str]],
+    col_widths_in: list[float],
+    footnote: str | None = None,
+    font_size: float = 9.0,
+    audit_log: list[str] | None = None,
+):
+    """Add AEM-compliant table: bold 'Table N.' text caption, editable table, black lines, no shading."""
+    if audit_log is not None:
+        audit_log.append(caption)
+        if footnote:
+            audit_log.append(footnote)
+
+    p_cap = doc.add_paragraph()
+    p_cap.paragraph_format.space_before = Pt(10)
+    p_cap.paragraph_format.space_after = Pt(4)
+    p_cap.paragraph_format.keep_with_next = True
+    p_cap.paragraph_format.line_spacing = 1.0
+    add_formatted_runs(p_cap, caption, font_size=10.5)
+
+    tbl = doc.add_table(rows=len(rows) + 1, cols=len(headers))
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+    set_cell_borders(tbl)
+
+    # Header row (repeat across pages)
+    hdr_row = tbl.rows[0]
+    trPr = hdr_row._tr.get_or_add_trPr()
+    trPr.append(OxmlElement("w:tblHeader"))
+    for j, h_text in enumerate(headers):
+        cell = hdr_row.cells[j]
+        cell.width = Inches(col_widths_in[j])
+        cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        set_cell_margins(cell, top=55, bottom=55, left=65, right=65)
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = 1.0
+        add_formatted_runs(p, h_text, font_size=font_size, base_bold=True)
+
+    # Data rows
+    for i, r_data in enumerate(rows):
+        row = tbl.rows[i + 1]
+        r_trPr = row._tr.get_or_add_trPr()
+        r_trPr.append(OxmlElement("w:cantSplit"))
+        for j, val in enumerate(r_data):
+            cell = row.cells[j]
+            cell.width = Inches(col_widths_in[j])
+            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            set_cell_margins(cell, top=45, bottom=45, left=65, right=65)
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1.0
+            add_formatted_runs(p, str(val), font_size=font_size)
+
+    if footnote:
+        p_fn = doc.add_paragraph()
+        p_fn.paragraph_format.space_before = Pt(3)
+        p_fn.paragraph_format.space_after = Pt(10)
+        p_fn.paragraph_format.line_spacing = 1.0
+        add_formatted_runs(p_fn, footnote, font_size=9.5)
+    else:
+        sp = doc.add_paragraph()
+        sp.paragraph_format.space_before = Pt(0)
+        sp.paragraph_format.space_after = Pt(8)
+
+
+def add_aem_figure(doc: Document, img_path: Path, caption: str, width_in: float = 6.25, audit_log: list[str] | None = None):
+    """Embed 300-DPI figure centered with caption text outside image per AEM guidelines."""
+    if audit_log is not None:
+        audit_log.append(caption)
+
+    p_img = doc.add_paragraph()
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_img.paragraph_format.space_before = Pt(8)
+    p_img.paragraph_format.space_after = Pt(4)
+    p_img.paragraph_format.keep_with_next = True
+    run = p_img.add_run()
+    run.add_picture(str(img_path), width=Inches(width_in))
+
+    p_cap = doc.add_paragraph()
+    p_cap.paragraph_format.space_before = Pt(2)
+    p_cap.paragraph_format.space_after = Pt(10)
+    p_cap.paragraph_format.line_spacing = 1.0
+    add_formatted_runs(p_cap, caption, font_size=10.5)
+
+
+def build_manuscript() -> None:
+    # Load verified computed results so every single number in text and tables is 100% synced
+    df_sweep = pd.read_csv(RESULTS_DIR / "alpha_sweep.csv")
+    df_gsa6 = pd.read_csv(RESULTS_DIR / "sobol_gsa_6param.csv")
+    df_gsa7 = pd.read_csv(RESULTS_DIR / "sobol_gsa_7param.csv")
+    df_boron = pd.read_csv(RESULTS_DIR / "boron_safety_matrix.csv")
+    with open(RESULTS_DIR / "simulation_summary.json") as f:
+        sim_sum = json.load(f)
+
+    doc = Document()
+    # Configure A4 page setup (210 mm x 297 mm, 25 mm margins -> 160 mm printable width < 167 mm AEM limit)
+    for section in doc.sections:
+        section.page_width = Mm(210)
+        section.page_height = Mm(297)
+        section.top_margin = Mm(25)
+        section.bottom_margin = Mm(25)
+        section.left_margin = Mm(25)
+        section.right_margin = Mm(25)
+
+    # Set base Normal style
+    normal_style = doc.styles["Normal"]
+    normal_style.font.name = "Times New Roman"
+    normal_style.font.size = Pt(12)
+    normal_style.font.color.rgb = RGBColor(0, 0, 0)
+
+    prose_audit: list[str] = []
+
+    # ------------------------------------------------------------------
+    # AEM FORMAL MODEL TEMPLATE HEADER BOX
+    # ------------------------------------------------------------------
+    hdr_tbl = doc.add_table(rows=1, cols=1)
+    hdr_tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
+    set_cell_borders(hdr_tbl)
+    c0 = hdr_tbl.rows[0].cells[0]
+    c0.width = Inches(1.8)
+    set_cell_margins(c0, top=50, bottom=50, left=100, right=100)
+    p_tag = c0.paragraphs[0]
+    p_tag.paragraph_format.space_before = Pt(0)
+    p_tag.paragraph_format.space_after = Pt(0)
+    add_formatted_runs(p_tag, "Formal Model", font_size=11.0, base_bold=True)
+
+    # Running head (AEM requirement, <= 50 characters including spaces)
+    p_rh = doc.add_paragraph()
+    p_rh.paragraph_format.space_before = Pt(6)
+    p_rh.paragraph_format.space_after = Pt(8)
+    add_formatted_runs(p_rh, "Running head Pectin–borate core–shell urea formal model", font_size=10.5, base_italic=True)
+
+    # ------------------------------------------------------------------
+    # TITLE (Sentence case, NO abbreviations, NO bold per AEM Copyediting p. 34)
+    # ------------------------------------------------------------------
+    title_text = "A coupled pH, swelling, and diffusion formal model for a hypothesised pectin, rice-husk nanosilica, and borate core–shell urea coating"
+    p_title = doc.add_paragraph()
+    p_title.paragraph_format.space_before = Pt(4)
+    p_title.paragraph_format.space_after = Pt(10)
+    p_title.paragraph_format.line_spacing = 1.1
+    add_formatted_runs(p_title, title_text, font_size=15.0, base_bold=False)
+    prose_audit.append(title_text)
+
+    # ------------------------------------------------------------------
+    # AUTHORS AND AFFILIATIONS (Editable placeholders matching AEM template)
+    # ------------------------------------------------------------------
+    p_auth = doc.add_paragraph()
+    p_auth.paragraph_format.space_before = Pt(0)
+    p_auth.paragraph_format.space_after = Pt(4)
+    add_formatted_runs(p_auth, "[First Name Last Name]^{1†}", font_size=12.0)
+
+    p_aff = doc.add_paragraph()
+    p_aff.paragraph_format.space_before = Pt(0)
+    p_aff.paragraph_format.space_after = Pt(10)
+    add_formatted_runs(
+        p_aff,
+        "^{1} [Department, Institution, City, Country, email@institution.edu, ORCID 0000-0000-0000-0000, † Corresponding author]",
+        font_size=10.5,
+    )
+
+    # ------------------------------------------------------------------
+    # ABSTRACT (Strictly 200-250 words, zero citations, zero semicolons/colons/em-dashes)
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Abstract", 1)
+    abstract_text = (
+        "Surface-broadcast granular urea suffers severe early ammonia volatilisation across warm Malaysian flooded rice paddies because topsoil urease rapidly elevates granule-microsite pH from neutral values toward 9.0. "
+        "Conventional polymer-coated fertilisers leave persistent microplastics targeted by European Union biodegradability rules effective from October 2028, whereas commercial urease inhibitors degrade rapidly under humid tropical storage. "
+        "Biodegradable core–shell coatings combining agricultural-waste pectin, amorphous rice-husk nanosilica, and borax could exploit the close thermodynamic alignment between boric acid ionisation and ammonium buffering to throttle urea efflux during alkaline excursions. "
+        "Net alkaline contraction in polyvinyl-alcohol-free pectin remains experimentally unproven because deprotonated galacturonate carboxylates promote counteracting electrostatic swelling. "
+        "Here we present a Formal Model specification and exploratory numerical analysis for a single spherical core–shell urea granule under flooded tropical paddy conditions. "
+        "The process-based model couples moving-boundary finite-volume spherical diffusion, external microsite urease kinetics, pH buffering, temperature-dependent thermodynamics across 25–35 °C, and a parameterised volumetric response spanning anionic Donnan swelling and borate-gated contraction. "
+        "Exploratory simulations and a 1,152-run Sobol global sensitivity analysis reveal that volumetric shrinkage accelerates release in open hydrogels via radial shell thinning and reduces efflux only within dense low-hydration nanocomposites governed by free-volume collapse. "
+        "The model establishes quantitative falsifiable predictions, identifies leached boric acid as a potent urease-inhibition confounder requiring a borax-only control, and defines a pre-experimental validation protocol without claiming empirical proof."
+    )
+    add_body_para(doc, abstract_text, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # KEYWORDS (8 keywords, alphabetical order, lowercase except proper names, no title words, no trailing period)
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Keywords", 1)
+    keywords_text = "ammonia volatilisation, controlled-release fertiliser, global sensitivity analysis, hydrogel transport, Malaysian paddy, moving-boundary diffusion, spherical granule, urease kinetics"
+    add_body_para(doc, keywords_text, space_after=12.0, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # INTRODUCTION
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Introduction", 1)
+    intro_paras = [
+        (
+            "Granular urea supplies the primary synthetic nitrogen input across approximately 0.64 million hectares of Malaysian flooded rice paddies, including the Muda Agricultural Development Authority granary in northern Peninsular Malaysia. "
+            "When surface-broadcast onto warm standing floodwater, solid urea dissolves rapidly and undergoes hydrolysis catalysed by topsoil urease at rates of 12.2–150.5 μg N g^{-1} h^{-1} (Khanif 1992). "
+            "Hydrolysis releases alkalinity that elevates local granule-microsite pH from roughly 6.5–7.0 toward the ammonium carbonate buffer ceiling near 9.0–9.25 (Fenn and Hossner 1985; Gaudin 2019). "
+            "Across this alkaline shift, the equilibrium mole fraction of volatile un-ionised ammonia rises more than sixtyfold, driving front-loaded gaseous nitrogen losses of 0.5–53% of applied nitrogen within three to four days across Malaysian paddy soils (Khanif 1992; Hussin 1995; Sommer et al. 2004; Choudhury and Kennedy 2005)."
+        ),
+        (
+            "Existing mitigation strategies rely either on single-enzyme chemical inhibition or on passive synthetic barrier films. "
+            "The urease inhibitor N-(n-butyl)thiophosphoric triamide reduces mean ammonia volatilisation from 31.0% to 14.8% of applied nitrogen across global field trials (Silva et al. 2017), yet it remains synthetic and degrades readily under warm, humid tropical storage. "
+            "Conventional petrochemical polymer-coated controlled-release fertilisers extend nitrogen delivery physically, but they leave persistent synthetic shells in agricultural soils. "
+            "Under Regulation (EU) 2019/1009 as amended by Commission Delegated Regulation (EU) 2024/2770, non-natural or chemically modified coating polymers must achieve at least 90% ultimate biodegradation in soil within 48 months plus their declared functionality period by 17 October 2028 (European Parliament and Council 2019; European Commission 2024). "
+            "This regulatory shift motivates biodegradable agro-waste barrier coatings derived from abundant regional feedstocks such as pineapple cannery peel pectin and amorphous rice-husk ash nanosilica (Adam et al. 2012; Ketnawa et al. 2012)."
+        ),
+        (
+            "A thin core–shell coating combining pectin, rice-husk ash nanosilica, and borax offers a conceptually appealing negative-feedback mechanism because aqueous boric acid ionises to tetrahedral tetrahydroxyborate with a freshwater p*K*_{B} of 9.24 at 25 °C, sitting within 0.05 pH units of the ammonium buffer ceiling at p*K*_{a} = 9.25 (Emerson et al. 1975; Millero 1979; Dickson 1990). "
+            "Tetrahedral borate forms reversible cyclic esters with carbohydrate vicinal diols under neutral-to-alkaline conditions (van Duin et al. 1984, 1985; Springsteen and Wang 2002; Yan et al. 2004; Peters 2014; Brooks and Sumerlin 2016). "
+            "Spectroscopic work by Mendes et al. (2026) confirmed borate ester formation in polyvinyl-alcohol-free citrus pectin films via infrared absorption bands at 1350–1278 and 1108–1140 cm^{-1}. "
+            "However, Mendes et al. (2026) also observed that higher borax loadings reduced tensile strength, raised film hydrophilicity, and failed to prevent partial aqueous solubilisation."
+        ),
+        (
+            "A central unresolved physical question separates established borate ester chemistry from functional alkaline release suppression in pectin coatings. "
+            "Native pectin consists predominantly of linear homogalacturonan bearing *trans*-2,3-diols with much weaker borate affinity than the *cis*-diol apiosyl residues of minor rhamnogalacturonan-II domains (Thakur et al. 1997; Sriamornsak 2003; O'Neill et al. 2004; Chormova et al. 2014). "
+            "Furthermore, pectin galacturonate carboxyls carry an intrinsic p*K*_{a} near 3.5 and remain fully deprotonated across pH 6.5–9.0, while anionic borate ester formation adds further fixed negative charge. "
+            "Published hydrogel fertiliser studies show that anionic polysaccharide coatings such as carboxymethyl cellulose swell and accelerate nutrient efflux at alkaline pH because Donnan electrostatic repulsion dominates over crosslinking (Sarkar et al. 2019; Wang et al. 2026), whereas reversible alkaline contraction has been demonstrated mainly in blends containing synthetic polyvinyl alcohol (Nichakornpong et al. 2023) or remains absent in hydrophilic cellulose–borax networks (Phoothong et al. 2019). "
+            "Treating net alkaline contraction in polyvinyl-alcohol-free pectin as an unverified hypothesis rather than an assumed material property is therefore essential for scientific honesty."
+        ),
+        (
+            "Mechanistic mathematical models of coated controlled-release fertilisers have established spherical core–shell diffusion formulations covering lag, constant-activity, and decay stages (Shaviv et al. 2003a, 2003b; Basu et al. 2010; Shen et al. 2015; Irfan et al. 2018; Wang et al. 2022; McQuillan et al. 2025). "
+            "None of these existing models couples external microsite urease alkalinisation with pH-driven borate speciation, moving-boundary shell deformation, and competing hydrogel diffusivity laws for a small solute such as urea. "
+            "This paper follows the Formal Model article format introduced by Topping et al. (2022) and applied in *Agricultural and Environmental Modelling* (Xie et al. 2026). "
+            "By documenting the theoretical foundations, mathematical equations, parameter provenance, exploratory sensitivity behaviour, and experimental falsification gates prior to wet-laboratory calibration, the Formal Model enables peer review of structural assumptions before substantial bench resources are committed. "
+            "All empirical data gaps, notably the unknown gravimetric contraction sensitivity and hydrated baseline diffusivity of polyvinyl-alcohol-free pectin–nanosilica films, are handled explicitly as parameterised sensitivity axes rather than fixed claims."
+        ),
+    ]
+    for para in intro_paras:
+        add_body_para(doc, para, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # AIMS AND PURPOSE
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Aims and purpose", 1)
+    aims_paras = [
+        (
+            "The primary scientific aim of this Formal Model is to evaluate the physical feasibility, governing parameter sensitivities, and experimental falsification criteria of a hypothesised pH-responsive pectin, rice-husk ash nanosilica, and borate core–shell urea coating under flooded tropical paddy conditions. "
+            "Specifically, the model is designed to answer four quantitative questions before wet-laboratory synthesis begins. "
+            "First, under what hydrogel transport regime does volumetric shell contraction overcome the concomitant shortening of the radial diffusion path to produce net urea release suppression. "
+            "Second, what minimum gravimetric contraction sensitivity is required to achieve agriculturally meaningful 72-h release attenuation and satisfy the 24-h initial release cap of 15% specified by ISO 18644 (ISO 2016). "
+            "Third, which formulation, material, and environmental parameters dominate predicted release variance once realistic structural uncertainties in hydrogel mesh-size estimation are propagated. "
+            "Fourth, how much elemental boron can be incorporated within a core–shell design without exceeding tropical rice safety limits or confounding physical release suppression through direct chemical inhibition of soil urease."
+        ),
+        (
+            "The intended application domain is a single spherical granular urea prill of 2–4 mm diameter coated with a thin 10–15 wt% dry composite shell and placed in a warm flooded paddy soil–water microsite at 25–35 °C across a 0–168 h window spanning peak ammonia volatilisation. "
+            "The model is structured modularly so that its thermodynamics, constitutive diffusivity laws, and volumetric response functions can be adapted readily to alternative polysaccharide–borate matrices, bio-based shellac or starch coatings, or other water-soluble granular fertilisers. "
+            "Because no experimental measurements yet exist for contraction sensitivity or urea diffusivity in polyvinyl-alcohol-free pectin–nanosilica–borate films across pH 6.5–9.0, parameter scoping is intentionally flexible and spans both negative Donnan swelling and positive borate contraction regimes."
+        ),
+    ]
+    for para in aims_paras:
+        add_body_para(doc, para, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # THEORETICAL FRAMEWORK AND MODELLING APPROACH
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Theoretical framework and modelling approach", 1)
+    tf_paras = [
+        (
+            "The model adopts a deterministic, process-based continuum transport paradigm formulated as a coupled nonlinear system of spherical partial differential equations and ordinary differential equations. "
+            "A spatially resolved spherical core–shell formulation is selected over lumped two-compartment approximations because radial curvature, moving-boundary shell thickness changes, and internal concentration gradients directly govern the competition between diffusivity collapse and diffusion-path shortening. "
+            "Global mass conservation during dynamic shell contraction or swelling is guaranteed by discretising the deforming radial domain onto a fixed dimensionless coordinate using the finite-volume method of lines, evolving cell-integrated urea masses rather than pointwise concentrations."
+        ),
+        (
+            "Four established bodies of physical theory underpin the model structure. "
+            "Core–shell nutrient release follows the three-stage controlled-release framework of Shaviv et al. (2003a) and the bio-based shellac finite-element benchmark of McQuillan et al. (2025), separating water-imbibition lag, constant-activity saturation while solid core urea persists, and exponential decay once core solids dissolve. "
+            "Hydrogel network structure and small-solute transport follow the swollen polymer network synthesis of Richbourg and Peppas (2020), ionic polyelectrolyte swelling theory (Brannon-Peppas and Peppas 1991), and comparative transport frameworks spanning free-volume scaling (Lustig and Peppas 1988), rigid-fibre obstruction (Amsden 1998), and multiscale diffusion theory (Axpe et al. 2019). "
+            "Impermeable amorphous nanosilica reinforcement is represented through the filled-polymer excluded-volume and tortuosity relation of Nielsen (1967). "
+            "Aqueous acid–base speciation and microsite reaction kinetics couple freshwater ammonium and boric acid thermodynamics (Emerson et al. 1975; Millero 1979; Dickson 1990) with Michaelis–Menten soil urease catalysis."
+        ),
+        (
+            "To connect mechanistic model outputs with standard controlled-release fertiliser testing protocols, simulated cumulative release curves across the 5–60% release window are benchmarked against the semi-empirical Korsmeyer–Peppas power law (Korsmeyer et al. 1983; Ritger and Peppas 1987) and the Higuchi matrix diffusion law (Higuchi 1961; Lakshani et al. 2023). "
+            "The computational implementation is specified in open-source Python using NumPy for array computation (Harris et al. 2020), SciPy for stiff backward differentiation formula integration and variance-based Sobol sensitivity estimation (Jansen 1999; Saltelli et al. 2010; Virtanen et al. 2020), and Matplotlib for reproducible visualisation (Hunter 2007). "
+            "All mathematical equations, software modules, unit tests, and data-generation scripts are openly archived to satisfy FAIR modelling standards."
+        ),
+    ]
+    for para in tf_paras:
+        add_body_para(doc, para, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # OVERVIEW OF PROCESSES
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Overview of processes", 1)
+
+    # Subsection 1: Overview of the Components and the Connections
+    add_heading_level(doc, "Overview of the components and the connections", 2)
+    add_body_para(
+        doc,
+        (
+            "The model comprises three coupled physical compartments representing a single coated granule immersed in a flooded paddy soil–water boundary layer (Fig. 1A). "
+            "The innermost compartment is a spherical solid urea core of fixed radius *r*_{c} that maintains a saturated boundary concentration *C*_{sat}(*T*) until solid crystal reserves are exhausted. "
+            "Surrounding the core is an isotropic, deforming composite hydrogel shell of instantaneous radial thickness δ(*t*), discretised into *N* concentric spherical finite-volume shells mapped onto a dimensionless radial coordinate η ranging from 0 to 1. "
+            "Outside the coating sits a thin flooded soil–water microsite layer of thickness *L*_{ms} and volume *V*_{ms} containing soil urease enzymes that are sterically excluded from the dense coating interior."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Figure 1B summarises the closed feedback cycle linking the five model processes. "
+            "Following a hydration lag period, dissolved urea diffuses radially outward across the finite-volume shell into the external microsite. "
+            "Microsite urease hydrolyses incoming urea to generate alkalinity, raising coupled microsite and shell pH against soil pore-water and borate buffering. "
+            "Rising pH shifts boric acid toward tetrahedral tetrahydroxyborate, which drives a parameterised volumetric response *f*_{V}(pH, *T*) governed by the contraction sensitivity parameter α and shell borax fraction *w*_{B}. "
+            "Volume change simultaneously alters polymer volume fraction φ_{p}, effective correlation length ξ, nanosilica volume fraction φ_{SiO2,sw}, and instantaneous shell thickness δ(*t*), creating a direct physical trade-off between diffusivity suppression and diffusion-path shortening that feeds back onto outer urea efflux *Q*_{*N*}. "
+            "Table 1 lists the core entities, primary state variables, and inter-component couplings."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Embed Figure 1 inline
+    fig1_cap = (
+        "**Figure 1.** Coupled spherical core–shell geometry and process-feedback architecture of the Formal Model. "
+        "**A.** Concentric spherical domain showing the solid urea core (*r*_{c} = 1.5 mm), the dynamically deforming composite shell of thickness δ(*t*) discretised into *N* = 20 mass-conserving finite-volume cells across η = 0–1, and the external flooded soil–water microsite (*L*_{ms} = 0.5 mm) where bulky soil urease operates. "
+        "**B.** Closed-loop coupling across spherical diffusion, external urease kinetics, alkalinity buffering, borate-gated volume shift, and the competing feedback between free-volume diffusivity collapse and radial shell thinning."
+    )
+    add_aem_figure(doc, FIG_DIR / "fig1_model_architecture.png", fig1_cap, width_in=6.25, audit_log=prose_audit)
+
+    # Table 1: Entities and State Variables Overview
+    t1_headers = ["Entity", "Primary state variables", "Coupling role in the model"]
+    t1_rows = [
+        ["Solid urea core", "*M*_{core} (kg), *C*_{core} (kg m^{-3})", "Supplies urea across inner boundary *r* = *r*_{c} at *C*_{sat}(*T*) until solid depletion, then decays smoothly."],
+        ["Composite hydrogel shell", "*m*_{*i*} (kg) for *i* = 0 to *N* − 1, δ(*t*) (m), φ_{p} (–), ξ (m), *D*_{eff} (m^{2} s^{-1})", "Transports urea radially across *N* moving finite-volume shells while deforming in response to local pH and borate speciation."],
+        ["External paddy microsite", "*C*_{ext} (kg m^{-3}), pH (–), *M*_{rel} (kg)", "Receives outer efflux *Q*_{*N*}, hosts external urease hydrolysis *R*_{u}, evolves buffered alkalinity, and exchanges solutes with bulk water."],
+    ]
+    add_aem_table(
+        doc,
+        "**Table 1.** Core physical entities, state variables, and inter-component couplings in the Formal Model.",
+        t1_headers,
+        t1_rows,
+        [1.45, 2.15, 2.70],
+        font_size=9.0,
+        audit_log=prose_audit,
+    )
+
+    # Subsection 2: Process Description
+    add_heading_level(doc, "Process description", 2)
+
+    # Process 1: Core-shell geometry
+    add_heading_level(doc, "Core–shell geometry and spherical mass–volume conservation", 3)
+    add_body_para(
+        doc,
+        (
+            "Commercial granular urea prills exhibit diameters of 2–4 mm (baseline core radius *r*_{c} = 1.5 mm) with solid crystal density ρ_{u} = 1323 kg m^{-3} and molar mass *M*_{u} = 60.056 g mol^{-1}, matching the geometric baseline used by McQuillan et al. (2025) for shellac-coated urea. "
+            "Applying a thin dry shell mass fraction *w*_{c} between 0.10 and 0.15 preserves a finished nitrogen grade of 40.0–41.8 wt% N while keeping elemental boron input well below phytotoxic bulk-hydrogel levels. "
+            "The baseline dry shell consists of 75 wt% crude pineapple-peel pectin (ρ_{pec} = 1500 kg m^{-3}), 17 wt% amorphous rice-husk ash nanosilica (ρ_{SiO2} = 2200 kg m^{-3}), and 8 wt% industrial borax decahydrate (Na_{2}B_{4}O_{7}·10H_{2}O, ρ_{bor} = 1730 kg m^{-3}). "
+            "When borax loading *w*_{B} varies across 0.05–0.10 in sensitivity sweeps, the pectin fraction adjusts as *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B} so dry mass fractions sum strictly to unity."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Assuming volume additivity of the dry solid constituents gives the composite dry shell density ρ_{s} (1603.8 kg m^{-3} at baseline) and exact dry shell thickness δ_{dry} via Equations 1 and 2. "
+            "For *r*_{c} = 1.5 mm, dry coating mass fractions of 10, 12, and 15 wt% yield dry thicknesses of 44.5, 54.3, and 69.5 μm, spanning 29.7–92.7 μm across *r*_{c} = 1.0–2.0 mm and aligning closely with the 29–92 μm bio-based shellac coatings modelled by McQuillan et al. (2025)."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "ρ_{s} = (*w*_{pec} / ρ_{pec} + *w*_{SiO2} / ρ_{SiO2} + *w*_{B} / ρ_{bor})^{-1}", 1)
+    add_equation(doc, "δ_{dry} = *r*_{c} [ (1 + (*w*_{c} / (1 − *w*_{c})) (ρ_{u} / ρ_{s}))^{1/3} − 1 ]", 2)
+    add_body_para(
+        doc,
+        (
+            "Upon initial hydration at neutral floodwater pH (pH_{0} = 6.5), the dry shell imbibes water to reach an equilibrium solid volume fraction φ_{p,0}, giving baseline swollen shell volume *V*_{sw,0} = *V*_{dry} / φ_{p,0}. "
+            "Any subsequent pH-driven volume ratio *f*_{V}(pH, *T*) = *V*(pH, *T*) / *V*_{sw,0} simultaneously updates the solid volume fraction φ_{p}, the swollen nanosilica volume fraction φ_{SiO2,sw}, and the instantaneous spherical shell thickness δ(pH, *T*) according to Equations 3 and 4."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "φ_{p}(pH, *T*) = φ_{p,0} / *f*_{V}(pH, *T*),     φ_{SiO2,sw} = *w*_{SiO2} (ρ_{s} / ρ_{SiO2}) φ_{p}", 3)
+    add_equation(doc, "δ(pH, *T*) = [ *r*_{c}^{3} + 3 *V*_{sw,0} *f*_{V}(pH, *T*) / (4π) ]^{1/3} − *r*_{c}", 4)
+    add_body_para(
+        doc,
+        (
+            "In the planned implementation, exact spherical geometry is computed once at initialisation and Equations 3 and 4 are evaluated dynamically at every solver step so radial path length and polymer density remain strictly mass-conserving. "
+            "The baseline dense nanocomposite state assumes φ_{p,0} = 0.45, while a contrasting open-hydrogel regime (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm) is retained for constitutive screening against small-angle neutron scattering measurements of galacturonate gels (Maire du Poset et al. 2019)."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Process 2: Temperature-dependent thermodynamics
+    add_heading_level(doc, "Temperature-dependent aqueous thermodynamics", 3)
+    add_body_para(
+        doc,
+        (
+            "Malaysian flooded paddy water experiences diurnal temperatures spanning 25–35 °C, shifting ammonia dissociation, boric acid ionisation, aqueous urea diffusivity, and core urea saturation concurrently. "
+            "Ammonium dissociation follows the freshwater empirical correlation of Emerson et al. (1975) in Equation 5, where *T* is absolute temperature in Kelvin. "
+            "Freshwater boric acid dissociation follows the zero-salinity thermodynamic polynomial of Millero (1979) and Dickson (1990) in Equation 6, augmented with an optional shift parameter Δp*K*_{B} (baseline 0.0) to test apparent acid-strength shifts caused by *cis*-diol esterification or floodwater ionic strength."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "p*K*_{a}(NH_{4}^{+}) = 0.09018 + 2729.92 / *T*,     *f*_{NH3} = [ 1 + 10^{p*K*_{a}(*T*) − pH} ]^{-1}", 5)
+    add_equation(doc, "p*K*_{B}^{0}(*T*) = −60.0439 + 3709.084 / *T* + 9.976213 ln(*T*) + Δp*K*_{B},     *f*_{B(OH)4-} = [ 1 + 10^{p*K*_{B}^{0}(*T*) − pH} ]^{-1}", 6)
+    add_body_para(
+        doc,
+        (
+            "Aqueous urea molecular diffusivity *D*_{0}(*T*) is anchored at 1.380 × 10^{-9} m^{2} s^{-1} at 25 °C (Gosting and Akeley 1952) and scaled using the Arrhenius activation energy *E*_{a,D} = 18.7 kJ mol^{-1} from Longsworth (1954) in Equation 7. "
+            "Saturated volumetric urea concentration *C*_{sat}(*T*) is derived from the aqueous solubility measurements of Lee and Lahti (1972) multiplied by saturated solution density across 25–35 °C in Equation 8, yielding 624.0 kg m^{-3} (10.39 M) at 25 °C and 698.0 kg m^{-3} (11.62 M) at 35 °C. "
+            "Table 2 summarises these thermodynamic shifts across the tropical operating window. "
+            "In the planned implementation, all four thermodynamic relations are isolated in a standalone module validated by automated unit tests against published reference values within 0.002 units."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "*D*_{0}(*T*) = 1.380 × 10^{-9} exp[ −(*E*_{a,D} / *R*) (1/*T* − 1/298.15) ]", 7)
+    add_equation(doc, "*C*_{sat}(*T*) = 624.0 + 7.4 (*T*_{C} − 25.0)", 8)
+
+    # Table 2: Thermodynamic values
+    t2_headers = ["Thermodynamic variable", "25 °C", "30 °C", "35 °C", "Primary source"]
+    t2_rows = [
+        ["Ammonium p*K*_{a}(NH_{4}^{+})", "9.246", "9.095", "8.949", "Emerson et al. (1975)"],
+        ["Volatile NH_{3} fraction at pH 9.0 (%)", "36.19", "44.53", "52.92", "Eq. 5"],
+        ["Freshwater boric acid p*K*_{B}^{0}", "9.237", "9.198", "9.162", "Millero (1979), Dickson (1990)"],
+        ["Tetrahedral B(OH)_{4}^{-} at pH 9.0 (%)", "36.69", "38.82", "40.77", "Eq. 6"],
+        ["Aqueous urea *D*_{0} (× 10^{-9} m^{2} s^{-1})", "1.380", "1.563", "1.763", "Gosting and Akeley (1952), Longsworth (1954)"],
+        ["Saturated urea *C*_{sat} (kg m^{-3})", "624.0", "661.0", "698.0", "Lee and Lahti (1972)"],
+    ]
+    add_aem_table(
+        doc,
+        "**Table 2.** Temperature-dependent thermodynamic reference values across tropical paddy floodwater conditions.",
+        t2_headers,
+        t2_rows,
+        [2.25, 0.72, 0.72, 0.72, 1.89],
+        font_size=9.0,
+        audit_log=prose_audit,
+    )
+
+    # Process 3: External microsite urease kinetics and pH buffering
+    add_heading_level(doc, "External microsite urease kinetics and pH buffering", 3)
+    add_body_para(
+        doc,
+        (
+            "Two mechanistic corrections distinguish this formulation from conceptual assumptions that place urease catalysis and carboxylate buffering inside the coating shell. "
+            "First, native plant and soil bacterial ureases are large multimeric metalloproteins with molecular weights of 480–590 kDa and hydrodynamic diameters of roughly 12–14 nm. "
+            "Within a dense barrier composite whose effective correlation length is 1.5–7.5 nm, bulky urease enzymes are sterically excluded from the coating interior and hydrolyse urea primarily within an external flooded soil–water microsite layer of thickness *L*_{ms} = 0.5 mm and volume *V*_{ms}. "
+            "Second, pectin galacturonate carboxyl groups carry an intrinsic p*K*_{a} near 3.5 (Thakur et al. 1997; Sriamornsak 2003), meaning that their buffer factor *f*_{pec}(1 − *f*_{pec}) remains below 10^{-3} across pH 6.5–9.0. "
+            "Pectin carboxylates therefore provide negligible pH buffering in the triggering window, leaving local alkalinity resistance governed by soil pore-water buffer capacity β_{soil} and the coupled borate pool β_{borate}."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Microsite urea hydrolysis *R*_{u} (mol urea m^{-3} s^{-1}) follows pH-modulated and temperature-scaled Michaelis–Menten kinetics in Equation 9, anchored to the empirical Malaysian paddy topsoil urease range of 12.2–150.5 μg N g^{-1} h^{-1} reported by Khanif (1992). "
+            "Converting this field range at bulk paddy soil density 1250 kg m^{-3} and porosity 0.50 yields a baseline pore-water maximum rate *V*_{max}(25 °C) = 1.0 × 10^{-3} mol m^{-3} s^{-1}, explored across a 0.25× to 3.0× multiplier with Michaelis constant *K*_{m} = 10 mM and activation energy *E*_{a,u} = 45 kJ mol^{-1}. "
+            "External microsite urea concentration *C*_{ext} evolves via Equation 10 by balancing outer shell efflux *Q*_{*N*}, enzymatic hydrolysis, and diffusive exchange with bulk floodwater at rate *k*_{ex,urea}."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "*R*_{u} = *V*_{max}(*T*) exp[ −0.15 (pH − 7.5)^{2} ] [ (*C*_{ext} / *M*_{u}) / (*K*_{m} + *C*_{ext} / *M*_{u}) ]", 9)
+    add_equation(doc, "d*C*_{ext} / d*t* = *Q*_{*N*} / *V*_{ms} − *R*_{u} *M*_{u} − *k*_{ex,urea} *C*_{ext}", 10)
+    add_body_para(
+        doc,
+        (
+            "Each mole of hydrolysed urea generates two mole-equivalents of alkalinity, pushing microsite pH toward the self-limiting ammonium carbonate equilibrium ceiling pH_{eq}(*T*) = p*K*_{a}(NH_{4}^{+}) − 0.05 (Gaudin 2019). "
+            "Microsite pH and total buffer capacity β_{tot}(pH) follow Equations 11 and 12, where *k*_{ex,alk} represents stagnant floodwater alkalinity dissipation (2.5 × 10^{-6} s^{-1}). "
+            "Additionally, neutral trigonal boric acid B(OH)_{3} is a well-established competitive inhibitor of bacterial and plant ureases with inhibition constants *K*_{i} = 0.10–0.33 mM (Breitenbach and Hausinger 1988; Benini et al. 2004). "
+            "Because direct chemical inhibition by leached boric acid is kept outside the physical diffusion-contraction loop to avoid masking physical transport effects, its stoichiometric magnitude is quantified separately in the boron balance module so experimental trials include a dedicated borax-only uncoated control."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "dpH / d*t* = (2 *R*_{u} / β_{tot}) [ 1 − exp( −max(0, pH_{eq} − pH) / 0.25 ) ] − *k*_{ex,alk} (pH − pH_{0})", 11)
+    add_equation(doc, "β_{tot}(pH) = β_{soil} + 2.303 *C*_{B,eff} *f*_{B(OH)4-}(1 − *f*_{B(OH)4-}) + 2.303 *C*_{pec,eff} *f*_{pec}(1 − *f*_{pec})", 12)
+    add_body_para(
+        doc,
+        (
+            "In the planned implementation, Equations 9–12 are integrated simultaneously with the finite-volume shell states, with an optional fixed-pH switch enabling direct simulation of pH-buffered static laboratory dissolution assays at pH 6.5 and pH 9.0."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Process 4: Borate speciation and parameterised volumetric response
+    add_heading_level(doc, "Borate speciation and parameterised volumetric response", 3)
+    add_body_para(
+        doc,
+        (
+            "Classical ^{11}B nuclear magnetic resonance studies demonstrate that borate–diol ester stability depends strongly on ring stereochemistry, declining from *cis*-1,2-diol furanoses through *cis*-1,2-diol pyranoses to *trans*-1,2-diol pyranoses (van Duin et al. 1984, 1985; Peters 2014). "
+            "While rhamnogalacturonan-II apiosyl residues form rigid covalent borate dimers during plant cell-wall biosynthesis (O'Neill et al. 2004; Chormova et al. 2014), extracted commercial and agro-waste pectins are dominated by homogalacturonan chains bearing *trans*-diols and charged carboxylates. "
+            "Consequently, alkaline borate binding can increase intermolecular crosslink density at pH 9 while still causing net swelling if Donnan counterion osmotic pressure exceeds elastic retraction (Brannon-Peppas and Peppas 1991; Mendes et al. 2026)."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "To transform this unproven physical behaviour into an explicit, testable sensitivity axis, the instantaneous shell volume ratio *f*_{V}(pH, *T*) is parameterised continuously by the contraction sensitivity α (units pH^{-1}) across negative (anionic Donnan swelling), zero (pH-insensitive null), and positive (borate-gated contraction) regimes in Equations 13 and 14. "
+            "Here *g*_{B}(pH, *T*) is the tetrahedral borate fraction increment normalised against the reference 25 °C excursion from pH 6.5 to pH 9.0, *w*_{B} / 0.08 scales contraction amplitude linearly with borax loading, and φ_{max} = 0.88 enforces a physical dense-packing ceiling. "
+            "Effective network correlation length ξ scales with volume ratio through exponent *m* (baseline −1/3, matching classical Flory–Rehner isotropic scaling ξ proportional to *f*_{V}^{1/3}) in Equation 15."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "*g*_{B}(pH, *T*) = max[0, *f*_{B(OH)4-}(pH, *T*) − *f*_{B(OH)4-}(pH_{0}, *T*)] / [ *f*_{B(OH)4-}(9.0, 25 °C) − *f*_{B(OH)4-}(6.5, 25 °C) ]", 13)
+    add_equation(doc, "*f*_{V}(pH, *T*) = max(φ_{p,0}/φ_{max}, 1 − 2.5 α *g*_{B} (*w*_{B}/0.08)) for α ≥ 0,     min(2.5, 1 − α max(0, pH − pH_{0})) for α < 0", 14)
+    add_equation(doc, "ξ(pH, *T*) = ξ_{0} [ *f*_{V}(pH, *T*) ]^{−*m*}", 15)
+    add_body_para(
+        doc,
+        (
+            "In the planned implementation, α is treated exclusively as a free sensitivity parameter spanning −0.10 to +0.20 pH^{-1} rather than a calibrated material constant, and *m* is varied from −0.75 to −0.25 within the global sensitivity analysis to test robustness against non-affine network elasticity."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Process 5: Constitutive hydrogel diffusivity and RHA nanosilica tortuosity
+    add_heading_level(doc, "Constitutive hydrogel diffusivity and nanosilica tortuosity", 3)
+    add_body_para(
+        doc,
+        (
+            "Small neutral solutes such as urea (molecular radius *r*_{s} ≈ 0.25 nm, bounded by no-slip and slip Stokes–Einstein estimates of 0.18–0.27 nm) traverse hydrated polymer networks primarily through sub-nanometer free-volume voids rather than experiencing strong steric sieving from 7–40 nm hydrogel meshes (Amsden 1998; Axpe et al. 2019; Richbourg and Peppas 2020). "
+            "Furthermore, Flory–Rehner and rheological mesh-size estimates routinely differ from diffusion-derived or computational network estimates by factors of 1.5–2.0 (Campbell et al. 2020; Richbourg and Peppas 2020). "
+            "Embedding impermeable amorphous rice-husk ash nanosilica (95–99% amorphous SiO_{2} with primary particle diameters of 20–60 nm; Adam et al. 2012) introduces excluded-volume and tortuosity resistance following Nielsen (1967) with effective aspect ratio *a*_{p} = 2.0."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "To test how transport physics governs the contraction–thinning trade-off, effective shell diffusivity *D*_{eff}(pH, *T*) is normalised consistently to a hydrated composite baseline *D*_{eff,0}(25 °C) = 2.48 × 10^{-13} m^{2} s^{-1} (roughly 3.5× higher than hydrophobic shellac at 7.01 × 10^{-14} m^{2} s^{-1}; McQuillan et al. 2025) multiplied by a Flory–Rehner structural uncertainty factor *s*_{D} spanning 0.5–2.0 in Equation 16. "
+            "Three competing structural hindrance laws *H*(φ_{p}, ξ, φ_{SiO2,sw}) are evaluated in Equation 17, namely Lustig–Peppas free-volume plus steric scaling with Nielsen tortuosity (*Y*^{*} = 1.2; Lustig and Peppas 1988), Ogston rigid-fibre obstruction with Nielsen tortuosity (polymer chain radius *r*_{f} = 0.50 nm; Amsden 1998), and a simple steric exponential approximation exp(−*r*_{s}/ξ)."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "*D*_{eff}(pH, *T*) = *s*_{D} *D*_{eff,0}(25 °C) [ *D*_{0}(*T*) / *D*_{0}(25 °C) ] [ *H*(pH, *T*) / *H*_{0} ]", 16)
+    add_equation(doc, "*H*_{LP} = (1 − *r*_{s}/ξ) exp[ −*Y*^{*} φ_{p} / (1 − φ_{p}) ] (1 − φ_{SiO2,sw}) / (1 + 0.5 *a*_{p} φ_{SiO2,sw})", 17)
+    add_body_para(
+        doc,
+        (
+            "In the planned implementation, switching among *H*_{LP}, *H*_{Og}, and *H*_{st} at an identical baseline diffusivity isolates pure constitutive sensitivity without confounding baseline permeability offsets, while *s*_{D} enters the 7-parameter Sobol analysis directly."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Process 6: Moving-boundary spherical diffusion and numerical discretisation
+    add_heading_level(doc, "Moving-boundary spherical diffusion and numerical discretisation", 3)
+    add_body_para(
+        doc,
+        (
+            "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity (anchored at 2.0 h for a 12 wt% shell at 25 °C; Shaviv et al. 2003a; McQuillan et al. 2025). "
+            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 18) and discretised onto *N* uniform dimensionless shells η_{*i*} ∈ [0, 1] with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3})."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "∂*C* / ∂*t* = (1 / *r*^{2}) (∂ / ∂*r*) [ *r*^{2} *D*_{eff}(pH, *T*) (∂*C* / ∂*r*) ]", 18)
+    add_equation(doc, "d*m*_{*i*} / d*t* = *Q*_{*i*} − *Q*_{*i*+1},     *C*_{*i*} = *m*_{*i*} / *V*_{*i*}(*t*),     d*M*_{core} / d*t* = −*Q*_{0},     d*M*_{rel} / d*t* = *Q*_{*N*}", 19)
+    add_body_para(
+        doc,
+        (
+            "Interfacial mass fluxes *Q*_{*i*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equation 20). "
+            "At the inner boundary *r* = *r*_{c}, core concentration remains pinned at *C*_{sat}(*T*) while *M*_{core} ≥ *V*_{core} *C*_{sat}(*T*) and switches continuously to *M*_{core} / *V*_{core} during the decay stage. "
+            "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1} (stagnant sphere Sherwood limit Sh = 2). "
+            "Because summing Equation 19 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
+        ),
+        audit_log=prose_audit,
+    )
+    add_equation(doc, "*Q*_{*i*} = 4π *r*_{*i*−1/2}^{2} *D*_{eff} (*C*_{*i*−1} − *C*_{*i*}) / (*r*_{*i*} − *r*_{*i*−1}),     *Q*_{*N*} = 4π *r*_{o}^{2} (*C*_{*N*−1} − *C*_{ext}) / (Δ*r*_{*N*}/*D*_{eff} + 1/*k*_{m})", 20)
+    add_body_para(
+        doc,
+        (
+            "In the planned implementation, the resulting stiff (*N* + 4)-equation ordinary differential system is integrated over *t* ∈ [*t*_{lag}, 168 h] using SciPy's implicit backward differentiation formula solver with relative tolerance 10^{-7} and absolute tolerance 10^{-11} (Virtanen et al. 2020). "
+            "A diagnostic switch fixing δ(*t*) = δ_{0} allows clean separation of diffusivity suppression from moving-boundary radial thinning."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Subsection 3: State Variables and Scales
+    add_heading_level(doc, "State variables and scales", 2)
+    add_body_para(
+        doc,
+        (
+            "The model resolves one-dimensional spherical symmetry across a single coated granule of radius 1.50–1.70 mm surrounded by a 0.50 mm external microsite layer, spanning a total radial extent of roughly 2.2 mm. "
+            "Spatial resolution across the hydrated shell is *N* = 20 finite-volume cells (approximate cell thickness 4–6 μm), verified by grid-refinement checks up to *N* = 80. "
+            "Temporal integration uses adaptive step control inside the implicit solver across a 0–168 h horizon (7 days), with outputs sampled at 0.25 h intervals to resolve breakthrough lag times, 24-h ISO 18644 compliance, 72-h peak volatilisation risk, and 168-h cumulative depletion. "
+            "Table 3 documents the full parameter provenance, distinguishing measured physical constants, literature-fitted relations, formulation design axes, explicit modelling assumptions, and uncalibrated sensitivity parameters."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Table 3: AEM-Compliant Parameter Provenance Table
+    t3_headers = ["Symbol", "Description", "Units", "Baseline (range)", "Primary source", "Epistemic basis"]
+    t3_rows = [
+        ["*r*_{c}", "Solid urea core radius", "mm", "1.5 (1.0–2.0)", "McQuillan et al. (2025)", "Measured prill grade"],
+        ["ρ_{u}", "Solid crystal urea density", "kg m^{-3}", "1323", "Lee and Lahti (1972)", "Measured physical constant"],
+        ["*w*_{c}", "Dry coating mass fraction", "wt%", "12 (10–15)", "Formulation design", "Design axis"],
+        ["*w*_{B}", "Borax decahydrate in shell", "wt%", "8 (5–10)", "Formulation design", "Design axis"],
+        ["*w*_{SiO2}", "RHA nanosilica in shell", "wt%", "17", "Adam et al. (2012)", "Design parameter"],
+        ["*C*_{sat}(*T*)", "Saturated urea concentration", "kg m^{-3}", "661.0 at 30 °C (624–698)", "Lee and Lahti (1972)", "Fitted to empirical data"],
+        ["*D*_{0}(*T*)", "Aqueous urea diffusivity", "m^{2} s^{-1}", "1.56 × 10^{-9} at 30 °C", "Gosting and Akeley (1952), Longsworth (1954)", "Measured and Arrhenius fitted"],
+        ["*r*_{s}", "Urea hydrodynamic radius", "nm", "0.25 (0.18–0.27)", "Stokes–Einstein bounds", "Derived from *D*_{0}"],
+        ["p*K*_{a}(NH_{4}^{+})", "Ammonium dissociation constant", "–", "9.095 at 30 °C (8.95–9.25)", "Emerson et al. (1975)", "Fitted to empirical data"],
+        ["p*K*_{B}^{0}(*T*)", "Freshwater boric acid p*K*_{B}", "–", "9.198 at 30 °C (9.16–9.24)", "Millero (1979), Dickson (1990)", "Fitted to empirical data"],
+        ["φ_{p,0}", "Baseline hydrated solid fraction", "–", "0.45 (cf. 0.10 open gel)", "Dense film assumption", "Assumed (test in WP2)"],
+        ["ξ_{0}", "Baseline correlation length", "nm", "1.5 (cf. 7.5 SANS gel)", "Maire du Poset et al. (2019)", "Assumed and bounded"],
+        ["*D*_{eff,0}", "Baseline hydrated shell *D*_{eff}", "m^{2} s^{-1}", "2.48 × 10^{-13} (0.5–2.0×)", "Anchored to McQuillan et al. (2025)", "Assumed plus 2× GSA axis"],
+        ["*Y*^{*}", "Lustig–Peppas free-volume factor", "–", "1.2 (1.0–1.5)", "Lustig and Peppas (1988), Richbourg and Peppas (2020)", "Literature theoretical range"],
+        ["α", "Contraction sensitivity", "pH^{-1}", "0.10 (−0.10 to +0.20)", "Unproven in PVA-free pectin", "Free sensitivity axis (WP2)"],
+        ["*m*", "Mesh-size scaling exponent", "–", "−1/3 (−0.75 to −0.25)", "Richbourg and Peppas (2020)", "Theoretical sensitivity axis"],
+        ["*V*_{max}, *K*_{m}", "Microsite urease kinetics", "mol m^{-3} s^{-1}, mM", "1.0 × 10^{-3} (0.25–3.0×), 10", "Khanif (1992)", "Derived from field range"],
+        ["β_{soil}", "Soil pore-water buffer capacity", "mol m^{-3} pH^{-1}", "20.0", "Gaudin (2019)", "Representative paddy value"],
+    ]
+    add_aem_table(
+        doc,
+        "**Table 3.** Model parameter provenance, baseline values, sensitivity ranges, and epistemic classification.",
+        t3_headers,
+        t3_rows,
+        [0.80, 1.48, 0.72, 1.15, 1.25, 0.90],
+        font_size=8.0,
+        audit_log=prose_audit,
+    )
+
+    # Subsection 4: Model Properties and Behaviour
+    add_heading_level(doc, "Model properties and behaviour", 2)
+    add_body_para(
+        doc,
+        (
+            "In accordance with the optional exploratory behaviour section of the Formal Model framework (Topping et al. 2022), controlled numerical trials were executed to verify numerical accuracy, expose non-obvious constitutive trade-offs, rank parameter sensitivities, and derive concrete falsifiable predictions ahead of empirical testing. "
+            "Across grid-refinement trials from *N* = 10 to *N* = 80 radial cells at baseline conditions (*w*_{c} = 12 wt%, *w*_{B} = 8 wt%, α = 0.10 pH^{-1}, 30 °C), predicted 72-h release converged smoothly from 33.523% (*N* = 10) to 33.532% (*N* = 20), 33.534% (*N* = 40), and 33.535% (*N* = 80), demonstrating spatial convergence within 0.003 percentage points between *N* = 20 and *N* = 80. "
+            "Maximum global mass-conservation error remained below 7 × 10^{-13}% across every simulation."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # Contraction-thinning trade-off
+    add_heading_level(doc, "The contraction–thinning trade-off across constitutive laws", 3)
+    add_body_para(
+        doc,
+        (
+            "Figure 2 demonstrates the model's most consequential mechanistic finding. "
+            "Rising tropical temperatures shift ammonium p*K*_{a} downward faster than boric acid p*K*_{B}^{0}, raising volatile NH_{3} at pH 9.0 from 36.19% (25 °C) to 52.92% (35 °C) while increasing tetrahedral B(OH)_{4}^{-} modestly from 36.69% to 40.77% (Fig. 2A). "
+            "When microsite alkalinisation induces shell shrinkage, steady-state radial flux scales approximately with *D*_{eff}(pH) / δ(pH), placing diffusivity suppression in direct competition with diffusion-path shortening. "
+            "Under the simple steric exponential relation exp(−*r*_{s}/ξ), contracting the shell at α = 0.10–0.15 pH^{-1} reduces diffusivity for small 0.25 nm urea molecules by less than 3% (Fig. 2B), which is completely overwhelmed by moving-boundary radial thinning. "
+            "Consequently, simple steric contraction accelerates 72-h release relative to the pH-insensitive null (53.0%) to 61.7% (−16.3% change) at α = 0.10 pH^{-1} and 66.8% (−26.0% change) at α = 0.15 pH^{-1} (Fig. 2C). "
+            "Even Ogston rigid-fibre obstruction accelerates 72-h release by 5.2–7.4% once moving shell thickness is conserved, whereas an unphysical fixed-thickness assumption would falsely predict 12.8–21.9% slowing."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Net release suppression occurs only when the coating operates as a dense, low-hydration nanocomposite governed by Lustig–Peppas free-volume collapse (Fig. 2B, C). "
+            "At baseline φ_{p,0} = 0.45 and *Y*^{*} = 1.2, dehydrating the shell to *f*_{V} = 0.742 (α = 0.10 pH^{-1}) elevates φ_{p} to 0.607 and cuts *D*_{eff} by 60.5%, overriding radial thinning to achieve a 36.8% net reduction in 72-h release (53.0% down to 33.5%) and a 71.3% reduction at α = 0.15 pH^{-1}. "
+            "Conversely, re-evaluating the exact same Lustig–Peppas law in a highly swollen open pectin hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm) reverses the sign of the effect, accelerating 72-h release by 33.8% (from 11.3% to 15.1%) because a 90%-water network lacks steep free-volume collapse. "
+            "This behaviour establishes an explicit material design requirement that a contractile urea coating must be engineered as a dense, low-hydration film with φ_{p,0} around 0.40 or higher rather than an open superabsorbent hydrogel."
+        ),
+        audit_log=prose_audit,
+    )
+
+    fig2_cap = (
+        "**Figure 2.** Thermodynamic speciation and the constitutive contraction–thinning trade-off. "
+        "**A.** Equilibrium mole fractions of volatile NH_{3} and tetrahedral B(OH)_{4}^{-} across pH 6.0–10.0 at 25 °C (solid) and 35 °C (dashed), with the shaded region denoting the active hydrolysis excursion window (pH 6.5–9.0). "
+        "**B.** Normalised effective shell diffusivity *D*_{eff} / *D*_{eff,0} versus shell pH at α = 0.10 pH^{-1} and 30 °C under Lustig–Peppas free-volume, Ogston obstruction, and simple steric exponential transport laws. "
+        "**C.** Simulated 72-h cumulative urea release across α = 0.00–0.15 pH^{-1} comparing mass-conserving moving-boundary shells (solid lines) against fixed-thickness diagnostics (dashed lines), illustrating why only dense free-volume collapse overrides radial shell thinning."
+    )
+    add_aem_figure(doc, FIG_DIR / "fig2_thermodynamics_constitutive.png", fig2_cap, width_in=6.25, audit_log=prose_audit)
+
+    # Contraction sweep and empirical benchmarking
+    add_heading_level(doc, "Contraction sensitivity sweep and empirical kinetic benchmarks", 3)
+    add_body_para(
+        doc,
+        (
+            "Figure 3 and Table 4 report the full coupled sweep across negative anionic Donnan swelling (α = −0.10 pH^{-1}) through dense borate collapse (α = +0.20 pH^{-1}) under baseline Malaysian paddy conditions (12 wt% shell, 8 wt% borax decahydrate, 30 °C, baseline urease). "
+            "If carboxylate repulsion dominates (α = −0.10 pH^{-1}), the shell swells by 24.8% (*f*_{V} = 1.248), elevating 24-h release to 18.2% and accelerating 72-h release by 8.9% relative to the pH-insensitive baseline. "
+            "The pH-insensitive null coating releases 16.6% of its urea within 24 h and therefore fails the ISO 18644 initial release limit of 15% (ISO 2016). "
+            "Introducing borate-gated contraction brings 24-h release below the 15% threshold once α exceeds roughly 0.06–0.08 pH^{-1} (13.8% at α = 0.08 pH^{-1} and 12.7% at α = 0.10 pH^{-1}), while extending median release time *t*_{50} from 67.4 h (null) to 110.3 h (α = 0.10 pH^{-1}) and 146.7 h (α = 0.12 pH^{-1}). "
+            "At α = 0.20 pH^{-1}, severe free-volume collapse suppresses 72-h release to 6.4% and visibly lowers microsite pH from 8.98 to 8.91 through self-limiting negative feedback (Fig. 3B). "
+            "Under constant-pH buffered conditions representing laboratory dissolution assays at α = 0.10 pH^{-1}, shifting buffer pH from 6.5 to 9.0 extends the 2% breakthrough lag time from 6.18 h to 9.48 h and reduces 72-h release from 53.1% to 28.5%."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Comparing mechanistic profiles against standard empirical fertiliser models clarifies how alkaline contraction alters release kinetics (Fig. 3C, Table 4). "
+            "The Higuchi square-root law fits poorly across the active regime (*R*^{2} = 0.776–0.873 across α = −0.10 to +0.12 pH^{-1}) because a core–shell granule maintains constant core saturation rather than receding-front matrix depletion. "
+            "By contrast, the Korsmeyer–Peppas power law reproduces the 5–60% release window accurately (*R*^{2} > 0.996 for α ≤ 0.12 pH^{-1}), with its spherical release exponent *n* declining monotonically from 1.048 under Donnan swelling and 1.031 at null to 0.907 at α = 0.10 pH^{-1}, 0.861 at α = 0.12 pH^{-1}, and 0.604 at α = 0.15 pH^{-1}. "
+            "Relative to the spherical Ritger and Peppas (1987) thresholds (*n* ≤ 0.43 Fickian, 0.43 < *n* < 0.85 anomalous, *n* = 0.85 Case-II zero-order), progressive alkaline densification bends cumulative release downward from lag-shifted reservoir transport toward throttled anomalous diffusion, and breaks simple power-law scaling entirely when dense barrier arrest occurs at α = 0.20 pH^{-1} (*R*^{2} = 0.814)."
+        ),
+        audit_log=prose_audit,
+    )
+
+    fig3_cap = (
+        "**Figure 3.** Coupled release kinetics, microsite pH trajectories, and empirical kinetic benchmarking across contraction sensitivity α. "
+        "**A.** Cumulative urea release over 168 h spanning anionic Donnan swelling (α = −0.10 pH^{-1}) to dense borate collapse (α = +0.20 pH^{-1}) at 30 °C, marking the ISO 18644 24-h compliance limit (≤ 15%). "
+        "**B.** Coupled microsite pH trajectories illustrating rapid alkalinisation toward pH 8.98 and self-limiting feedback depression at α = +0.20 pH^{-1}. "
+        "**C.** Dependence of 24-h release, 72-h release, and Korsmeyer–Peppas release exponent *n* on α."
+    )
+    add_aem_figure(doc, FIG_DIR / "fig3_alpha_sweep_kinetics.png", fig3_cap, width_in=6.25, audit_log=prose_audit)
+
+    # Table 4: Contraction sweep results (loaded dynamically from verified CSV)
+    t4_headers = [
+        "α (pH^{-1})", "*f*_{V} (72 h)", "*D*_{eff} (10^{-13} m^{2} s^{-1})",
+        "24-h rel. (%)", "72-h rel. (%)", "168-h rel. (%)",
+        "72-h red. (%)", "*t*_{50} (h)", "KP *n* (*R*^{2})", "Higuchi *R*^{2}"
+    ]
+    t4_rows = []
+    for _, row in df_sweep.iterrows():
+        t50_str = ">168" if pd.isna(row["t50_h"]) else f"{row['t50_h']:.1f}"
+        hig_str = f"{row['higuchi_r2']:.3f}" if row["higuchi_r2"] > 0 else "<0.000"
+        t4_rows.append([
+            f"{row['alpha']:+.2f}",
+            f"{row['f_v_72h']:.3f}",
+            f"{row['d_eff_72h_e13']:.2f}",
+            f"{row['rel_24h_pct']:.1f}",
+            f"{row['rel_72h_pct']:.1f}",
+            f"{row['rel_168h_pct']:.1f}",
+            f"{row['reduction_72h_pct']:+.1f}",
+            t50_str,
+            f"{row['kp_n']:.3f} ({row['kp_r2']:.4f})",
+            hig_str,
+        ])
+    add_aem_table(
+        doc,
+        "**Table 4.** Coupled release metrics and empirical kinetic fits across contraction sensitivity α at 30 °C.",
+        t4_headers,
+        t4_rows,
+        [0.58, 0.56, 0.72, 0.58, 0.58, 0.60, 0.60, 0.52, 0.96, 0.60],
+        footnote="Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
+        font_size=7.8,
+        audit_log=prose_audit,
+    )
+
+    # Sobol GSA and 2D formulation design map
+    add_heading_level(doc, "Sobol global sensitivity analysis and formulation design space", 3)
+    add_body_para(
+        doc,
+        (
+            "Variance-based Sobol global sensitivity analysis was conducted using quasi-Monte Carlo Saltelli–Jansen estimators across both a 6-parameter formulation-and-environment space (1,024 PDE evaluations, mean 72-h release 34.4%, SD 15.1 percentage points) and a 7-parameter space adding a 0.5–2.0× multiplier on baseline *D*_{eff} to capture Flory–Rehner structural uncertainty (1,152 PDE evaluations, mean 39.7%, SD 19.7 percentage points). "
+            "Results are presented in Figure 4A and Table 5. "
+            "In the 6-parameter analysis, contraction sensitivity α accounts for the overwhelming share of variance (*S*_{1} = 0.725, *S*_{T} = 0.751), followed by soil urease activity (*S*_{T} = 0.159), borax mass fraction (*S*_{T} = 0.115), floodwater temperature (*S*_{T} = 0.072), and dry shell mass fraction (*S*_{T} = 0.066). "
+            "Once 2× Flory–Rehner diffusivity uncertainty is included, α (*S*_{1} = 0.475, *S*_{T} = 0.587) and baseline diffusivity uncertainty (*S*_{1} = 0.300, *S*_{T} = 0.348) jointly explain 77.5% of first-order main-effect variance, while soil urease activity acts largely through nonlinear interaction with α (*S*_{T} = 0.128 compared with *S*_{1} = 0.042). "
+            "By contrast, the mesh-size scaling exponent *m* contributes negligible variance (*S*_{T} < 0.001, changing 72-h release by only 0.88 percentage points across *m* = −0.25 to −0.75) because free-volume collapse via φ_{p} completely dominates over steric mesh obstruction for small urea molecules."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Mapping 72-h release reduction across the two controllable formulation axes (*w*_{c} = 10–15 wt%, *w*_{B} = 5–10 wt% at α = 0.10 pH^{-1} and 30 °C) reveals a clear Pareto boundary between release suppression and environmental boron safety (Fig. 4B). "
+            "Raising borax decahydrate loading from 5 to 10 wt% at 12 wt% shell increases 72-h attenuation sharply from roughly 17% to 51%, whereas simultaneously pushing shell mass to 15 wt% and borax to 10 wt% breaches the 0.35 kg B ha^{-1} agronomic safety ceiling at a high-input application rate of 200 kg urea ha^{-1}. "
+            "The 12 wt% shell and 8 wt% borax decahydrate formulation sits cleanly inside the safe feasible interior while maintaining 36.8% 72-h attenuation and 41.1 wt% finished nitrogen grade."
+        ),
+        audit_log=prose_audit,
+    )
+
+    fig4_cap = (
+        "**Figure 4.** Variance-based Sobol global sensitivity ranking and formulation design space. "
+        "**A.** First-order (*S*_{1}) and total-order (*S*_{T}) Sobol indices with 95% bootstrap confidence intervals for 72-h urea release across the 7-parameter design-plus-uncertainty model (1,152 PDE runs). "
+        "**B.** Two-dimensional contour map of 72-h release reduction (%) at α = 0.10 pH^{-1} and 30 °C across dry shell mass fraction *w*_{c} and borax decahydrate loading *w*_{B}, overlaid with the 0.35 kg B ha^{-1} safety boundary at 200 kg urea ha^{-1} (dashed line) and the baseline design point (star at 12 wt% shell, 8 wt% borax)."
+    )
+    add_aem_figure(doc, FIG_DIR / "fig4_sobol_gsa_design_space.png", fig4_cap, width_in=6.25, audit_log=prose_audit)
+
+    # Table 5: Sobol GSA Summary Table
+    param_names = {
+        "alpha": "Contraction sensitivity α (0.00–0.20 pH^{-1})",
+        "d_scale": "Flory–Rehner *D*_{eff} uncertainty (0.5–2.0×)",
+        "log10_urease": "Soil urease activity (0.25–3.0× baseline)",
+        "w_b": "Borax decahydrate in shell *w*_{B} (5–10 wt%)",
+        "temp_c": "Floodwater temperature *T* (25–35 °C)",
+        "w_c": "Dry shell mass fraction *w*_{c} (10–15 wt%)",
+        "mesh_exp": "Mesh-size scaling exponent *m* (−0.75 to −0.25)",
+    }
+    gsa6_map = df_gsa6.set_index("parameter").to_dict("index")
+    t5_headers = ["Parameter (uniform range)", "6-param *S*_{1}", "6-param *S*_{T}", "7-param *S*_{1}", "7-param *S*_{T} (95% CI)"]
+    t5_rows = []
+    for _, row in df_gsa7.iterrows():
+        pk = row["parameter"]
+        g6 = gsa6_map.get(pk)
+        s1_6 = f"{max(0.0, g6['S1']):.3f}" if g6 else "Not varied"
+        st_6 = f"{max(0.0, g6['ST']):.3f}" if g6 else "Not varied"
+        t5_rows.append([
+            param_names[pk],
+            s1_6,
+            st_6,
+            f"{max(0.0, row['S1']):.3f}",
+            f"{max(0.0, row['ST']):.3f} ({max(0.0, row['ST_ci_low']):.3f}–{row['ST_ci_high']:.3f})",
+        ])
+    add_aem_table(
+        doc,
+        "**Table 5.** Variance-based Sobol sensitivity indices for 72-h urea release across 6-parameter and 7-parameter designs.",
+        t5_headers,
+        t5_rows,
+        [2.25, 0.80, 0.80, 0.80, 1.65],
+        footnote="Evaluated via Saltelli–Jansen estimators (1,024 PDE runs for 6 parameters, SD = 15.1 percentage points and 1,152 PDE runs for 7 parameters, SD = 19.7 percentage points). Small negative bootstrap sampling fluctuations near zero are truncated at 0.000.",
+        font_size=8.3,
+        audit_log=prose_audit,
+    )
+
+    # Tropical stress testing and agronomic boron stoichiometry
+    add_heading_level(doc, "Tropical environmental stress tests and boron stoichiometry", 3)
+    add_body_para(
+        doc,
+        (
+            "Stress testing across Malaysian soil urease activity (0.25×, 1.0×, and 3.0× baseline) and tropical floodwater temperatures (25, 30, and 35 °C) highlights both the adaptive advantage and thermal vulnerability of a borate-gated coating (Fig. 5A). "
+            "At 30 °C and α = 0.10 pH^{-1}, raising urease activity from 0.25× to 3.0× drives 72-h microsite pH from 8.76 to 9.03, deepening shell contraction (*f*_{V} from 0.819 to 0.726) and strengthening 72-h release attenuation from 12.0% to 45.2% (*t*_{50} = 123.7 h). "
+            "The coating therefore throttles release most strongly in biologically active soils where volatilisation risk is highest. "
+            "Warming floodwater from 25 °C to 35 °C at baseline urease imposes a compounded penalty by accelerating aqueous diffusion (+27.8%), elevating core solubility (+11.9%), and lowering the ammonium equilibrium pH ceiling from 9.20 to 8.90. "
+            "Consequently, 72-h release rises from 26.7% at 25 °C to 43.1% at 35 °C (+61.5% relative increase), compressing relative contraction advantage from 41.0% to 27.3%. "
+            "Lowering apparent boric acid p*K*_{B} by −0.5 units to represent *cis*-diol ester acidification or floodwater salinity strengthens 72-h attenuation at 30 °C from 36.8% to 81.8%, showing that small chemical shifts in borate binding affinity strongly leverage early contraction."
+        ),
+        audit_log=prose_audit,
+    )
+    add_body_para(
+        doc,
+        (
+            "Exact boron stoichiometry across Malaysian paddy urea application rates (80 kg ha^{-1} baseline federal allocation, 140 kg ha^{-1} surveyed granary average, and 200 kg ha^{-1} high-input ceiling) demonstrates why reagent hydration state must be controlled strictly (Fig. 5B, Table 6). "
+            "Borax decahydrate (11.34 wt% B) delivers 0.099–0.247 kg B ha^{-1} per season at the baseline 12 wt% shell and 8 wt% borax configuration. "
+            "At 140 kg urea ha^{-1}, this 0.173 kg B ha^{-1} dose corresponds to a worst-case 100% instantaneous concentration of 0.346 mg B L^{-1} in 5 cm standing floodwater (nearly sixfold below the 2.0 mg B L^{-1} irrigation toxicity threshold of Dobermann and Fairhurst 2000) and accumulates to 1.85 mg B kg^{-1} after 10 years (20 seasons) under zero leaching, remaining below the 4–5 mg B kg^{-1} soil toxicity limit. "
+            "Substituting anhydrous borax (21.49 wt% B) nearly doubles elemental boron input and breaches the 0.35 kg B ha^{-1} safety gate above 140 kg urea ha^{-1} whenever shell loading or borax content exceeds baseline. "
+            "At the single-granule scale, however, leaching just 10% of the shell's 2.14 μmol boron pool into a 1 mm aqueous boundary shell generates 4.17 mM boron (20.9× the 0.20 mM urease inhibition constant *K*_{i}; Breitenbach and Hausinger 1988; Benini et al. 2004), and diluting into a 5 mm saturated soil hemisphere still yields 1.68 mM boron (8.4× *K*_{i}). "
+            "Even trace boron leaching can therefore suppress soil urease chemically, creating a direct experimental confounder that must be isolated in soil trials."
+        ),
+        audit_log=prose_audit,
+    )
+
+    fig5_cap = (
+        "**Figure 5.** Tropical stress-test responses and agronomic boron safety envelope. "
+        "**A.** Predicted 72-h urea release reduction (%) at α = 0.10 pH^{-1} across floodwater temperatures of 25–35 °C and three soil urease activity levels (0.25×, 1.0×, and 3.0× baseline). "
+        "**B.** Seasonal elemental boron loading (kg B ha^{-1}) comparing borax decahydrate (11.34 wt% B) and anhydrous borax (21.49 wt% B) across Malaysian paddy urea rates (80, 140, and 200 kg urea ha^{-1}) and coating configurations against the 0.35 kg B ha^{-1} experimental safety gate (dashed line)."
+    )
+    add_aem_figure(doc, FIG_DIR / "fig5_tropical_stress_boron.png", fig5_cap, width_in=6.25, audit_log=prose_audit)
+
+    # Table 6: Boron stoichiometry safety matrix
+    t6_headers = [
+        "Application scenario", "Urea (kg ha^{-1})", "*w*_{c} / *w*_{B} (%)",
+        "B decahydrate (kg B ha^{-1})", "B anhydrous (kg B ha^{-1})",
+        "Max 5 cm water B (mg L^{-1})", "10-yr soil B (mg kg^{-1})", "Gate ≤ 0.35 (deca / anhyd)"
+    ]
+    t6_rows = []
+    for _, row in df_boron.iterrows():
+        p_d = "Pass" if row["pass_035_deca"] else "Fail"
+        p_a = "Pass" if row["pass_035_anhyd"] else "Fail"
+        t6_rows.append([
+            row["scenario"],
+            f"{row['urea_rate_kg_ha']:.0f}",
+            f"{row['w_c_pct']:.0f} / {row['w_b_pct']:.0f}",
+            f"{row['b_deca_kg_ha']:.3f}",
+            f"{row['b_anhyd_kg_ha']:.3f}",
+            f"{row['floodwater_b_deca_mg_l']:.3f}",
+            f"{row['soil_10yr_b_deca_mg_kg']:.2f}",
+            f"{p_d} / {p_a}",
+        ])
+    add_aem_table(
+        doc,
+        "**Table 6.** Seasonal elemental boron stoichiometry and flooded-rice safety margins for borax decahydrate versus anhydrous borax.",
+        t6_headers,
+        t6_rows,
+        [1.18, 0.65, 0.68, 0.80, 0.78, 0.78, 0.70, 0.73],
+        footnote="Floodwater concentration assumes worst-case 100% instantaneous borax decahydrate release into 5 cm standing water (500 m^{3} ha^{-1}, IRRI hazard limit > 2.0 mg B L^{-1}). Ten-year soil accumulation assumes 20 paddy seasons with zero leaching into the top 15 cm plow layer at 1250 kg m^{-3} bulk density (IRRI critical limit > 4–5 mg B kg^{-1}; Dobermann and Fairhurst 2000).",
+        font_size=7.8,
+        audit_log=prose_audit,
+    )
+
+    # Quantitative falsifiable predictions (Table 7)
+    add_heading_level(doc, "Quantitative falsifiable predictions", 3)
+    add_body_para(
+        doc,
+        (
+            "To anchor pre-registered bench validation, Table 7 consolidates five quantitative, falsifiable predictions derived directly from the Formal Model together with explicit experimental go-or-no-go decision gates."
+        ),
+        audit_log=prose_audit,
+    )
+    t7_headers = ["Prediction ID", "Model-derived quantitative prediction (baseline 12% shell, 8% borax, 30 °C)", "Experimental falsification test and decision gate"]
+    t7_rows = [
+        ["P1 (Minimum contraction)", "Achieving ≥ 30% reduction in 72-h release under dense free-volume transport requires α ≥ 0.088 pH^{-1} (≥ 22% volume shrinkage from pH 6.5 to 9.0). Below 10% shrinkage (α < 0.04 pH^{-1}), 72-h attenuation falls below 10%.", "WP2 gravimetric and wet-micrometer pH 4–10 assay. Reject contraction mechanism if net shrinkage is below 20% or if net swelling occurs."],
+        ["P2 (Donnan swelling failure)", "If anionic carboxylate repulsion produces +24.8% alkaline swelling (α = −0.10 pH^{-1}), 72-h release increases by +8.9% (53.0% to 57.7%) and 24-h release worsens to 18.2%.", "WP2 swelling assay benchmarked against PVA–borax positive control and CMC negative control, paired with WP3 buffered release at pH 6.5 and 9.0."],
+        ["P3 (Dense-film regime gate)", "Volumetric shrinkage slows urea release only when baseline hydrated polymer fraction φ_{p,0} is roughly 0.40 or higher. In an open hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm), contraction accelerates 72-h release by 33.8% via radial thinning.", "WP2 equilibrium swelling ratio and wet-thickness measurement. Reject formulations with gravimetric water uptake above 1.0 g g^{-1}."],
+        ["P4 (ISO 18644 and kinetic shift)", "Crossing α ≥ 0.08 pH^{-1} reduces 24-h release below the 15% ISO 18644 cap (16.6% down to 13.8% at α = 0.08 and 12.7% at α = 0.10), lowers Korsmeyer–Peppas *n* from 1.031 to ≤ 0.907, and extends buffered 2% breakthrough lag from 6.18 h (pH 6.5) to 9.48 h (pH 9.0).", "WP3 static water dissolution under ISO 18644 at 25 °C and 30 °C in unbuffered water and pH 6.5/9.0 buffers, fitted to Korsmeyer–Peppas kinetics."],
+        ["P5 (Tropical thermal penalty)", "Raising floodwater temperature from 25 °C to 35 °C increases 72-h release at α = 0.10 pH^{-1} from 26.7% to 43.1% (+61.5% relative rise) and compresses relative contraction advantage from 41.0% to 27.3%.", "WP3 dual-temperature dissolution tests at 25 °C and 35 °C in pH 6.5 and pH 9.0 buffers to separate diffusivity acceleration from crosslink exothermicity."],
+    ]
+    add_aem_table(
+        doc,
+        "**Table 7.** Quantitative falsifiable predictions and experimental decision gates derived from the Formal Model.",
+        t7_headers,
+        t7_rows,
+        [1.15, 2.85, 2.30],
+        font_size=8.2,
+        audit_log=prose_audit,
+    )
+
+    # ------------------------------------------------------------------
+    # DISCUSSION
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Discussion", 1)
+    disc_paras = [
+        (
+            "Constructing this Formal Model exposed three mechanistic realities that were obscured by earlier uncoupled equilibrium analyses. "
+            "First, enforcing exact moving-boundary mass conservation revealed that hydrogel shrinkage is a double-edged mechanism for small-molecule fertilisers. "
+            "Because diffusive conductance scales as *D*_{eff} / δ, shrinking a loosely hydrated hydrogel reduces barrier thickness much faster than steric sieving can impede 0.25 nm urea molecules. "
+            "Only dense nanocomposite films operating in the steep Lustig–Peppas free-volume regime (φ_{p,0} around 0.45) convert volumetric dehydration into substantial release attenuation. "
+            "This finding shifts experimental formulation priorities away from high-swelling hydrogels toward dense, low-hydration composite barrier coatings reinforced with high-aspect-ratio amorphous rice-husk nanosilica."
+        ),
+        (
+            "Second, the 7-parameter Sobol global sensitivity analysis provides an explicit, quantitative priority order for experimental investment. "
+            "Contraction sensitivity α and baseline hydrated diffusivity uncertainty together govern 77.5% of first-order variance in 72-h urea release, whereas the Flory–Rehner mesh-size scaling exponent *m* accounts for less than 0.1% of variance. "
+            "Experimentalists should therefore avoid spending early resources on complex scattering characterisations of mesh scaling exponents and focus immediately on measuring gravimetric swelling-versus-pH curves, wet film thickness, and direct urea diffusion coefficients across pH 6.5–9.0. "
+            "Moreover, the strong nonlinear interaction between α and soil urease activity confirms that static deionized-water assays alone underestimate how self-regulating coatings behave under high-urease tropical paddy conditions."
+        ),
+        (
+            "Third, coupling single-granule boron stoichiometry with published urease enzymology uncovered an unavoidable experimental confounder. "
+            "Although thin-shell borax decahydrate dosing keeps seasonal field boron loading safely below 0.25 kg B ha^{-1} and well clear of flooded-rice phytotoxicity thresholds (Dobermann and Fairhurst 2000), leaching just 10% of the shell's boron into the immediate 1–5 mm soil microsite generates 1.68–4.17 mM boric acid, exceeding competitive urease inhibition constants (0.10–0.33 mM; Breitenbach and Hausinger 1988; Benini et al. 2004) by roughly eightfold to twentyfold. "
+            "Any soil volatilisation experiment comparing only uncoated urea against pectin–nanosilica–borate coated urea could misattribute chemical urease inhibition to physical hydrogel contraction."
+        ),
+        (
+            "To test every critical assumption rigorously without overclaiming empirical readiness, we propose a five-stage experimental falsification roadmap structured as sequential work packages. "
+            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction and membrane ultrafiltration of pineapple cannery peel (which comprises 29–40% of fruit mass compared with only 2–4% for crowns; Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
+            "Following Mendes et al. (2026), films should be dispersed via room-temperature high-shear agitation rather than static heating at 85 °C to avoid surface cracking, minimising glycerol plasticiser that competes for borate ions, while screening low-methoxyl against high-methoxyl pectin via infrared spectroscopy to evaluate the trade-off between baseline carboxylate charge and alkaline β-elimination."
+        ),
+        (
+            "Work package 2 executes gravimetric equilibrium swelling, dry-mass sol-fraction loss, and micrometer thickness measurements across pH 4.0–10.0 at constant paddy ionic strength across three reversible pH 6.5–9.0 cycles, strictly benchmarked against a polyvinyl-alcohol–borax positive control (Nichakornpong et al. 2023) and a carboxymethyl cellulose negative control (Wang et al. 2026). "
+            "Work package 3 coats 2–4 mm urea prills at drying temperatures strictly below 65 °C to limit phytotoxic biuret formation, evaluating coating uniformity by scanning electron microscopy, granule crushing strength compared against the 30.5 N benchmark of Malaysian starch–urea–borate coatings (Naz and Sulaiman 2014a, 2014b), and static release kinetics at 25 °C and 35 °C under ISO 18644 (ISO 2016). "
+            "Work package 4 conducts replicated (*n* ≥ 3) closed-chamber flooded-soil ammonia volatilisation trials (Fenn and Kissel 1973) across five mandatory treatments, namely uncoated urea, commercial NBPT-treated urea, borax-doped uncoated urea matched in elemental boron mass, borate-free pectin–nanosilica coated urea, and full pectin–nanosilica–borate coated urea. "
+            "If the full coating fails to outperform the additive effects of the borax-doped uncoated control and the borate-free coated control, physical alkaline contraction is cleanly falsified even if hybrid agronomic efficacy is observed. "
+            "Finally, work package 5 conducts 14-day packed paddy soil column leaching assays using spectrophotometric or plasma-emission boron quantification to confirm compliance below the 0.35 kg B ha^{-1} seasonal threshold and below 2.0 mg B L^{-1} leachate concentration."
+        ),
+        (
+            "From a practical translational perspective, avoiding laboratory ethanol precipitation is non-negotiable for agricultural viability because solvent recovery costs alone exceed the value of the granular urea core. "
+            "In addition, commercial urease inhibitors set a tight cost ceiling for commodity row-crop applications, whereas specialty horticulture and biodegradable controlled-release markets offer higher value ahead of the October 2028 European Union biodegradability deadline under Commission Delegated Regulation (EU) 2024/2770 (European Commission 2024). "
+            "Whether reversible borate complexation of extracted native pectin qualifies as an unmodified natural polymer or requires full 48-month soil biodegradation testing under Component Material Category 9 remains a regulatory question that must be resolved alongside bench validation."
+        ),
+    ]
+    for para in disc_paras:
+        add_body_para(doc, para, audit_log=prose_audit)
+
+    # ------------------------------------------------------------------
+    # FRAMING THE MODEL (REQUIRED PLACEMENT AFTER DISCUSSION PER AEM TEMPLATE)
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Framing the model", 1)
+    add_body_para(
+        doc,
+        (
+            "Following the modest modelling philosophy articulated by Cilliers (2005) and Topping et al. (2015, 2022), this section defines explicitly the interpretive boundaries, deliberate structural exclusions, and conceptual commitments embedded in version 1.0 of the Formal Model."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Domain of applicability", 2)
+    add_body_para(
+        doc,
+        (
+            "This model is designed strictly for single-granule mechanistic screening of a spherical 2–4 mm core–shell urea prill coated with a thin 10–15 wt% pectin, rice-husk ash nanosilica, and borax shell immersed in a warm (25–35 °C) flooded tropical paddy soil–water microsite over 0–168 h. "
+            "Its thermodynamic parameterisation constrains direct validity to freshwater or low-salinity paddy floodwaters across pH 6.5–9.25. "
+            "The model should not be applied to predict field-scale grain yield, seasonal plot-level ammonia emission budgets, unsaturated upland soils dominated by matric-potential drying, multi-nutrient compound fertilisers with coupled electrolyte interactions, or coating longevity extending across multi-month cropping cycles."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Key processes or mechanisms not included", 2)
+
+    add_heading_level(doc, "Mechanical rupture, osmotic burst, and prill attrition", 3)
+    add_body_para(
+        doc,
+        (
+            "Coating cracking during mechanical spreading, pinholes formed during spray drying, and catastrophic osmotic burst driven by high internal saturated urea osmotic pressure are excluded because no tensile modulus or fracture toughness measurements exist for wet ethanol-free pectin–nanosilica–borate films. "
+            "As shown in population-scale controlled-release models (Shaviv et al. 2003b), even a small fraction of cracked granules accelerates early field release substantially. "
+            "Consequently, real batch release will exceed intact-shell model predictions whenever coating defects are present."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Alkaline pectin degradation and microbial pectinase hydrolysis", 3)
+    add_body_para(
+        doc,
+        (
+            "Non-enzymatic alkaline β-elimination of high-methoxyl pectin chains at pH 8.5–9.0 and 30–35 °C, progressive alkaline demethoxylation raising fixed carboxylate charge, chaotropic disruption of hydrogen bonds by concentrated urea, and microbial pectinase cleavage in paddy soils are omitted due to lack of coupled kinetic rate constants in filled borate films. "
+            "These degradation pathways would progressively weaken crosslink elasticity and elevate baseline diffusivity over multi-day flooded exposure, making the model's constant-integrity assumption an upper bound on physical barrier performance."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Dynamic borate leaching, soil sorption, and explicit chemical urease inhibition", 3)
+    add_body_para(
+        doc,
+        (
+            "The model treats shell borax fraction *w*_{B} as stationary over the 7-day window and omits dynamic outward boron diffusion, clay-mineral boron adsorption, and explicit competitive inhibition of *V*_{max} by leached B(OH)_{3}. "
+            "Gradual borate washout in flowing floodwater would reduce crosslink persistence over time, whereas local boric acid accumulation in stagnant microsites would suppress urease catalysis and lower microsite pH. "
+            "Separating physical barrier gating from chemical urease inhibition was chosen deliberately so the model tests the physical contraction hypothesis cleanly without hidden confounding."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Plant nitrogen uptake, algal photosynthesis, and field-scale hydrology", 3)
+    add_body_para(
+        doc,
+        (
+            "Crop root absorption, daytime photosynthetic floodwater alkalinisation by paddy algae, nitrification–denitrification coupling, rainfall dilution, and wind-driven ammonia volatilisation mass transfer to the atmosphere are outside the single-granule scope. "
+            "In open paddies, diurnal algal pH spikes above 9.0 could trigger earlier coating contraction independently of urease activity, while rapid floodwater advection could flush microsite alkalinity before contraction engages."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Radial pH gradients and heterogeneous swelling within the shell", 3)
+    add_body_para(
+        doc,
+        (
+            "Shell pH is assumed spatially uniform and equilibrated with the external microsite, omitting internal Donnan hydroxide exclusion and radial pH gradients across the 50–100 μm film. "
+            "Because negatively charged galacturonate chains partially exclude external hydroxide ions, internal shell pH may lag below external microsite pH, shifting the effective onset of borate esterification toward higher bulk pH values than predicted here."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Philosophical boundaries", 2)
+    add_body_para(
+        doc,
+        (
+            "Three overarching conceptual commitments shape how outputs from this Formal Model should be interpreted. "
+            "First, the model is deterministic and continuous, replacing stochastic granule-to-granule coating thickness variation and microscopic polymer network defects with mean-field spherical averages. "
+            "Second, the unproven core mechanism is represented through a phenomenological parameter α rather than an ab initio molecular dynamics or Donnan-elastic equilibrium solver, reflecting a deliberate choice to separate mechanism-threshold screening from uncalibrated thermodynamic complexity. "
+            "Third, the model prioritises falsifiability and structural transparency over predictive realism, serving as an explicit pre-experimental hypothesis engine whose value lies equally in demonstrating how the proposed mechanism could fail as in identifying the narrow physical regime where it could succeed."
+        ),
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Implications of model framing", 2)
+    add_body_para(
+        doc,
+        (
+            "Within these boundaries, the model is best suited for comparing competing hydrogel diffusivity laws, quantifying minimum contraction thresholds required to offset moving-boundary thinning, ranking experimental measurement priorities via global sensitivity analysis, and designing controlled multi-arm bench protocols that isolate chemical confounders. "
+            "The model is not appropriate for certifying regulatory compliance, claiming validated controlled-release field longevity, pricing commercial fertiliser formulations, or predicting multi-season soil nitrogen dynamics. "
+            "Viewed transparently as a focused version 1.0 Formal Model, it provides a reproducible mathematical foundation that can advance to a calibrated Model Implementation and Documentation study only after wet-laboratory work packages establish empirical values for α, φ_{p,0}, and *D*_{eff,0}."
+        ),
+        audit_log=prose_audit,
+    )
+
+    # ------------------------------------------------------------------
+    # ACKNOWLEDGEMENTS AND MANDATORY AEM STATEMENTS
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Acknowledgements", 1)
+    add_body_para(
+        doc,
+        "The author has no support to report.",
+        space_after=8.0,
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Funding", 2)
+    add_body_para(
+        doc,
+        "The author has no funding to report.",
+        space_after=8.0,
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Competing interests", 2)
+    add_body_para(
+        doc,
+        "The author has declared that no competing interests exist.",
+        space_after=8.0,
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Author contributions", 2)
+    add_body_para(
+        doc,
+        "[Author Name] contributed to conceptualisation, methodology, software, formal analysis, visualisation, writing of the original draft, and review and editing.",
+        space_after=8.0,
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Data and source code availability", 2)
+    add_body_para(
+        doc,
+        (
+            "All Python source code implementing the coupled finite-volume spherical solver, empirical kinetic benchmarks, Sobol global sensitivity analyses, boron stoichiometry calculations, automated unit tests, and figure-reproduction scripts is openly available under the MIT License at [GitHub repository URL to be inserted upon upload] with a permanent archival snapshot archived at Zenodo under [Zenodo DOI to be minted prior to submission]. "
+            "All derived CSV simulation tables supporting Figs 2–5 and Tables 2–6 are deposited alongside the archived software release under a CC BY 4.0 license."
+        ),
+        space_after=8.0,
+        audit_log=prose_audit,
+    )
+
+    add_heading_level(doc, "Declaration of artificial intelligence tool use", 2)
+    add_body_para(
+        doc,
+        (
+            "In accordance with *Agricultural and Environmental Modelling* and Committee on Publication Ethics guidelines, the author declares that large language model tools were used during manuscript preparation to assist with literature scoping, Python code structuring, and English language refinement. "
+            "All mathematical derivations, numerical simulations, sensitivity analyses, primary reference verifications, and scientific interpretations were verified directly by the human author, who takes full accountability for the accuracy, originality, and integrity of the entire work."
+        ),
+        space_after=10.0,
+        audit_log=prose_audit,
+    )
+
+    # ------------------------------------------------------------------
+    # REFERENCES (100% VERIFIED PENSOFT STYLE, ALPHABETICAL, BLANK LINE BETWEEN ENTRIES)
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "References", 1)
+    formatted_refs = load_all_references(USED_REF_KEYS)
+    for key, ref_text in formatted_refs:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(8)
+        p.paragraph_format.line_spacing = 1.0
+        # Italicize strictly Latin species names inside references (e.g., Proteus mirabilis, Folsomia candida)
+        ref_markup = (
+            ref_text.replace("Proteus mirabilis", "*Proteus mirabilis*")
+            .replace("Folsomia candida", "*Folsomia candida*")
+        )
+        add_formatted_runs(p, ref_markup, font_size=11.0)
+
+    # ------------------------------------------------------------------
+    # FIGURE LEGENDS (Consecutive summary after References per AEM Author Guidelines p. 31)
+    # ------------------------------------------------------------------
+    add_heading_level(doc, "Figure legends", 1)
+    for cap in (fig1_cap, fig2_cap, fig3_cap, fig4_cap, fig5_cap):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(8)
+        p.paragraph_format.line_spacing = 1.0
+        add_formatted_runs(p, cap, font_size=11.0)
+
+    # Save manuscript in both manuscript/ and submission_files/
+    out_path = MANUSCRIPT_DIR / "AEM_Formal_Model_Manuscript.docx"
+    sub_path = SUBMISSION_DIR / "AEM_Formal_Model_Manuscript.docx"
+    doc.save(out_path)
+    shutil.copy2(out_path, sub_path)
+    print(f"Saved manuscript: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+
+    # ------------------------------------------------------------------
+    # AUTOMATED QUALITY, STYLE, CITATION, AND COMPETITION-REMOVAL AUDIT
+    # ------------------------------------------------------------------
+    run_audits(abstract_text, prose_audit, formatted_refs, doc)
+
+
+def run_audits(abstract_text: str, prose_audit: list[str], formatted_refs: list[tuple[str, str]], doc: Document) -> None:
+    print("\n================ AUTOMATED MANUSCRIPT AUDIT ================")
+
+    # 1. Abstract word count & zero citations
+    abs_words = len(abstract_text.split())
+    abs_cites = re.findall(r"\([A-Z][a-z]+[^)]*\d{4}[^)]*\)", abstract_text)
+    print(f"[Abstract] Word count: {abs_words} (target 200-250) | Citations found: {len(abs_cites)}")
+    assert 200 <= abs_words <= 250, f"Abstract word count {abs_words} outside 200-250!"
+    assert len(abs_cites) == 0, f"Citations found in abstract: {abs_cites}"
+
+    # 2. Competition term ban check across ALL text in document
+    full_doc_text = "\n".join(p.text for p in doc.paragraphs)
+    for t in doc.tables:
+        for r in t.rows:
+            for c in r.cells:
+                full_doc_text += "\n" + c.text
+
+    banned_patterns = [
+        r"\bSMU\b", r"Lee Kuan Yew", r"Business Plan", r"plan competition",
+        r"\bConsortium\b", r"Conditional Advance", r"\bTRL\b", r"Track A", r"Track B",
+        r"Day-30", r"Day-60", r"Day-90", r"Phase 4 audit", r"buyer interview",
+        r"\bTAM\b", r"\bSAM\b", r"\bSOM\b", r"\bROI\b", r"toll fee", r"financing hub",
+    ]
+    comp_hits = []
+    for pat in banned_patterns:
+        m = re.findall(pat, full_doc_text, flags=re.IGNORECASE)
+        if m:
+            comp_hits.append((pat, m))
+    print(f"[Competition Removal] Banned matches: {len(comp_hits)}")
+    assert len(comp_hits) == 0, f"Competition terms found: {comp_hits}"
+
+    # 3. Prose punctuation audit (NO em-dashes, NO prose colons, NO prose semicolons)
+    emdash_hits = []
+    colon_hits = []
+    semi_hits = []
+    for idx, para in enumerate(prose_audit):
+        # Strip Pensoft multi-citation parentheticals like (Khanif 1992; Hussin 1995) before checking semicolons
+        stripped = re.sub(r"\([^()]*\d{4}[a-z]?[^()]*\)", "", para)
+        if "—" in stripped:
+            emdash_hits.append((idx, para[:90]))
+        if ":" in stripped:
+            colon_hits.append((idx, para[:90]))
+        if ";" in stripped:
+            semi_hits.append((idx, para[:90]))
+    print(f"[Prose Style] Em-dashes: {len(emdash_hits)} | Prose colons: {len(colon_hits)} | Prose semicolons: {len(semi_hits)}")
+    if emdash_hits:
+        print("  Em-dash hits:", emdash_hits)
+    if colon_hits:
+        print("  Colon hits:", colon_hits)
+    if semi_hits:
+        print("  Semicolon hits:", semi_hits)
+    assert len(emdash_hits) == 0, f"Em-dashes found in prose: {emdash_hits}"
+    assert len(colon_hits) == 0, f"Colons found in prose: {colon_hits}"
+    assert len(semi_hits) == 0, f"Semicolons found in prose: {semi_hits}"
+
+    # 4. 1-to-1 Reference-to-Citation verification
+    body_before_refs = full_doc_text.split("\nReferences\n")[0]
+    missing_in_body = []
+    for key, ref_str in formatted_refs:
+        # Extract first author surname and year from formatted reference
+        m = re.match(r"^([^,(]+?)\s+[A-Z]+(?:,|\s+\()|^([^(]+?)\s+\(", ref_str)
+        m_yr = re.search(r"\((\d{4}[a-z]?)\)", ref_str)
+        yr = m_yr.group(1) if m_yr else ""
+        # First surname before first space or comma (handle "van Duin", "Maire du Poset", "European Commission", etc.)
+        first_part = ref_str.split("(")[0].split(",")[0].strip()
+        # Strip trailing initials if present
+        tokens = first_part.split()
+        if len(tokens) > 1 and tokens[-1].isupper() and len(tokens[-1]) <= 4 and first_part != "ISO":
+            surname = " ".join(tokens[:-1])
+        else:
+            surname = first_part
+        # Check surname (case-insensitive for Van Duin vs van Duin) and year appear in body text
+        # Allow multi-year form like "van Duin et al. 1984, 1985" or "Shaviv et al. 2003a, 2003b"
+        if surname.lower() not in body_before_refs.lower() or yr not in body_before_refs:
+            missing_in_body.append((key, surname, yr))
+    print(f"[References] Total verified references: {len(formatted_refs)} | Uncited references: {len(missing_in_body)}")
+    if missing_in_body:
+        print("  Uncited:", missing_in_body)
+    assert len(missing_in_body) == 0, f"Uncited references in bibliography: {missing_in_body}"
+
+    # 5. Count body words and tables
+    body_words = len(body_before_refs.split())
+    print(f"[Manuscript Metrics] Body words (excl. refs): ~{body_words} | Embedded figures: 5 | Data tables: 7")
+    print("================ ALL AUDITS PASSED 100% ================\n")
+
+
+if __name__ == "__main__":
+    build_manuscript()

@@ -1,0 +1,21 @@
+{
+  "title": "Coupled pH-swelling-diffusion Formal Model for a hypothesised pectin-rice-husk nanosilica-borate core-shell urea coating (v1.0.0)",
+  "upload_type": "software",
+  "description": "Mass-conserving spherical moving-boundary FVM-MOL PDE-ODE solver, Sobol global sensitivity analysis, and boron stoichiometry suite accompanying the Agricultural and Environmental Modelling Formal Model manuscript.",
+  "license": "MIT",
+  "version": "1.0.0",
+  "keywords": [
+    "controlled-release fertiliser",
+    "formal model",
+    "hydrogel diffusion",
+    "pectin-borate",
+    "Sobol sensitivity analysis",
+    "urea volatilisation"
+  ],
+  "creators": [
+    {
+      "name": "Author, Corresponding",
+      "affiliation": "Institution Name, City, Country"
+    }
+  ]
+}
