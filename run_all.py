@@ -269,14 +269,14 @@ def run_all_analyses() -> dict:
             b200_grid[i, j] = seasonal_boron_loading(200.0, float(wc), float(wb), "decahydrate")["b_kg_ha"]
 
     # ------------------------------------------------------------------
-    # 7. Sobol Global Sensitivity Analysis (6-param & 7-param)
+    # 7. Sobol Global Sensitivity Analysis (6-param & 7-param, n_base=512)
     # ------------------------------------------------------------------
-    print("Running 6-parameter Sobol GSA (1,024 PDE runs)...")
-    df_gsa6, sum_gsa6 = run_sobol_gsa(n_base=128, include_d_scale=False, seed=2026)
+    print("Running 6-parameter Sobol GSA (4,096 PDE runs, n_base=512)...")
+    df_gsa6, sum_gsa6 = run_sobol_gsa(n_base=512, include_d_scale=False, seed=2026)
     df_gsa6.to_csv(RESULTS_DIR / "sobol_gsa_6param.csv", index=False)
 
-    print("Running 7-parameter Sobol GSA (1,152 PDE runs)...")
-    df_gsa7, sum_gsa7 = run_sobol_gsa(n_base=128, include_d_scale=True, seed=2026)
+    print("Running 7-parameter Sobol GSA (4,608 PDE runs, n_base=512)...")
+    df_gsa7, sum_gsa7 = run_sobol_gsa(n_base=512, include_d_scale=True, seed=2026)
     df_gsa7.to_csv(RESULTS_DIR / "sobol_gsa_7param.csv", index=False)
 
     summary["gsa6_summary"] = sum_gsa6

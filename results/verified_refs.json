@@ -1986,6 +1986,118 @@
       "volume": "50",
       "issue": "10",
       "page": "874-875"
+    },
+    "balasubramanian2010": {
+      "doi": "10.1016/j.jmb.2010.05.009",
+      "source": "crossref",
+      "authors": [
+        {
+          "family": "Balasubramanian",
+          "given": "Anuradha"
+        },
+        {
+          "family": "Ponnuraj",
+          "given": "Karthe"
+        }
+      ],
+      "year": 2010,
+      "title": "Crystal Structure of the First Plant Urease from Jack Bean: 83\u00a0Years of Journey from Its First Crystal to Molecular Structure",
+      "journal": "Journal of Molecular Biology",
+      "volume": "400",
+      "issue": "3",
+      "page": "274-283"
+    },
+    "jabri1995": {
+      "doi": "10.1126/science.7754395",
+      "source": "crossref",
+      "authors": [
+        {
+          "family": "Jabri",
+          "given": "E"
+        },
+        {
+          "family": "Carr",
+          "given": "M."
+        },
+        {
+          "family": "Hausinger",
+          "given": "R."
+        },
+        {
+          "family": "Karplus",
+          "given": "P."
+        }
+      ],
+      "year": 1995,
+      "title": "The crystal structure of urease from Klebsiella aerogenes",
+      "journal": "Science",
+      "volume": "268",
+      "issue": "5213",
+      "page": "998-1004"
+    },
+    "pineapplepectin2019": {
+      "doi": "10.1016/j.fbp.2019.09.010",
+      "source": "crossref",
+      "authors": [
+        {
+          "family": "Rodsamran",
+          "given": "Pattrathip"
+        },
+        {
+          "family": "Sothornvit",
+          "given": "Rungsinee"
+        }
+      ],
+      "year": 2019,
+      "title": "Preparation and characterization of pectin fraction from pineapple peel as a natural plasticizer and material for biopolymer film",
+      "journal": "Food and Bioproducts Processing",
+      "volume": "118",
+      "issue": "",
+      "page": "198-206"
+    },
+    "pectinuf2023": {
+      "doi": "10.12911/22998993/171469",
+      "source": "crossref",
+      "authors": [
+        {
+          "family": "Davitadze",
+          "given": "Nazi"
+        }
+      ],
+      "year": 2023,
+      "title": "Modification of the Process of Obtaining Pectin by the Methods of Membrane Technology",
+      "journal": "Journal of Ecological Engineering",
+      "volume": "24",
+      "issue": "11",
+      "page": "117-126"
+    },
+    "firdaus2020": {
+      "doi": "10.1080/23311886.2020.1818373",
+      "source": "crossref",
+      "authors": [
+        {
+          "family": "Firdaus",
+          "given": "R. B. Radin"
+        },
+        {
+          "family": "Leong Tan",
+          "given": "Mou"
+        },
+        {
+          "family": "Rahmat",
+          "given": "Siti Rahyla"
+        },
+        {
+          "family": "Senevi Gunaratne",
+          "given": "Mahinda"
+        }
+      ],
+      "year": 2020,
+      "title": "Paddy, rice and food security in Malaysia: A review of climate change impacts",
+      "journal": "Cogent Social Sciences",
+      "volume": "6",
+      "issue": "1",
+      "page": "1818373"
     }
   },
   "errors": {}

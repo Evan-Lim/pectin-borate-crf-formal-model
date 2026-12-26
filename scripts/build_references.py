@@ -56,6 +56,9 @@ CROSSREF_PATCHES: dict[str, dict] = {
     "nielsen1967": {
         "journal": "Journal of Macromolecular Science, Part A",
     },
+    "jabri1995": {
+        "title": "The crystal structure of urease from Klebsiella aerogenes",
+    },
     "xie2026": {
         "title": "Integrating spatial and environmental stressors in a population model of Folsomia candida (Collembola, Isotomidae): a Formal Model within ALMaSS framework",
     },
@@ -159,7 +162,7 @@ KEEP_TOKENS = {
     "pH", "pKa", "NH3", "NH4+", "NPK", "PVA", "CMC", "NBPT", "RHA", "RG-II",
     "ALMaSS", "EU", "ISO", "IRRI", "NMR", "11B", "Ca", "Zn", "Fe", "SiO2",
     "POME", "Malaysian", "Malaysia", "SciPy", "NumPy", "Matplotlib", "Python",
-    "Folsomia", "Proteus", "Collembola", "Isotomidae", "II", "IX", "2D", "Gouy", "Aspera", "Astra",
+    "Folsomia", "Proteus", "Klebsiella", "Collembola", "Isotomidae", "II", "IX", "2D", "Gouy", "Aspera", "Astra",
 }
 
 

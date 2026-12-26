@@ -29,7 +29,7 @@ def _eval_single_point(args: tuple[np.ndarray, bool]) -> float:
         mesh_exp=float(vec[5]),
         d_scale=float(vec[6]) if include_d_scale else 1.0,
         t_end_h=72.0,
-        n_cells=16,
+        n_cells=12,
     )
     res = run_simulation(p, eval_times_h=np.array([0.0, 24.0, 72.0]))
     return float(res["rel_72h_pct"])
@@ -51,15 +51,15 @@ def _eval_72h_release_batch(x_matrix: np.ndarray, include_d_scale: bool) -> np.n
 
 
 def run_sobol_gsa(
-    n_base: int = 128,
+    n_base: int = 512,
     include_d_scale: bool = True,
     seed: int = 2026,
 ) -> tuple[pd.DataFrame, dict[str, float]]:
     """Run Saltelli/Jansen Sobol GSA for 6-parameter or 7-parameter designs.
 
     Total PDE evaluations = n_base * (d + 2):
-    - 6-parameter design (n_base=128): 1,024 PDE runs
-    - 7-parameter design (n_base=128): 1,152 PDE runs
+    - 6-parameter design (n_base=512): 4,096 PDE runs
+    - 7-parameter design (n_base=512): 4,608 PDE runs
     """
     specs = [
         ("alpha", "Contraction sensitivity (alpha)", 0.0, 0.20),

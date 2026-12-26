@@ -54,6 +54,7 @@ USED_REF_KEYS = [
     "adam2012",
     "amsden1998",
     "axpe2019",
+    "balasubramanian2010",
     "basu2010",
     "benini2004",
     "brannonpeppas1991",
@@ -63,6 +64,7 @@ USED_REF_KEYS = [
     "chormova2014",
     "choudhury2005",
     "cilliers2005",
+    "pectinuf2023",
     "dickson1990",
     "dobermann2000",
     "emerson1975",
@@ -70,6 +72,7 @@ USED_REF_KEYS = [
     "eu2024",
     "fenn1973",
     "fenn1985",
+    "firdaus2020",
     "gaudin2019",
     "gosting1952",
     "harris2020",
@@ -78,6 +81,7 @@ USED_REF_KEYS = [
     "hussin1995",
     "irfan2018",
     "iso2016",
+    "jabri1995",
     "jansen1999",
     "ketnawa2012",
     "khanif1992",
@@ -100,6 +104,7 @@ USED_REF_KEYS = [
     "phoothong2019",
     "richbourg2020",
     "ritger1987",
+    "pineapplepectin2019",
     "saltelli2010",
     "sarkar2019",
     "shaviv2003a",
@@ -473,18 +478,18 @@ def build_manuscript() -> None:
     )
 
     # ------------------------------------------------------------------
-    # ABSTRACT (217 words, within 200-250 words, zero citations, zero semicolons/colons/em-dashes)
+    # ABSTRACT (224 words, within 200-250 words, zero citations, restrained pre-experimental tone)
     # ------------------------------------------------------------------
     add_template_h1(doc, "Abstract")
     abstract_text = (
         "Surface-broadcast granular urea suffers severe early ammonia volatilisation across warm Malaysian flooded rice paddies because topsoil urease rapidly elevates granule-microsite pH from neutral values toward 9.0. "
         "Conventional polymer-coated fertilisers leave persistent microplastics targeted by European Union biodegradability rules effective from October 2028, whereas commercial urease inhibitors degrade rapidly under humid tropical storage. "
-        "Biodegradable core–shell coatings combining agricultural-waste pectin, amorphous rice-husk nanosilica, and borax could exploit the close thermodynamic alignment between boric acid ionisation and ammonium buffering to throttle urea efflux during alkaline excursions. "
+        "Biodegradable core–shell coatings combining agricultural-waste pectin, amorphous rice-husk nanosilica, and borax could exploit the close alignment between boric acid ionisation and ammonium buffering near 25 °C to throttle urea efflux during alkaline excursions. "
         "Net alkaline contraction in polyvinyl-alcohol-free pectin remains experimentally unproven because deprotonated galacturonate carboxylates promote counteracting electrostatic swelling. "
         "Here we present a Formal Model specification and exploratory numerical analysis for a single spherical core–shell urea granule under flooded tropical paddy conditions. "
         "The process-based model couples moving-boundary finite-volume spherical diffusion, external microsite urease kinetics, pH buffering, temperature-dependent thermodynamics across 25–35 °C, and a parameterised volumetric response spanning anionic Donnan swelling and borate-gated contraction. "
-        "Exploratory simulations and a 1,152-run Sobol global sensitivity analysis reveal that volumetric shrinkage accelerates release in open hydrogels via radial shell thinning and reduces efflux only within dense low-hydration nanocomposites governed by free-volume collapse. "
-        "The model establishes quantitative falsifiable predictions, identifies leached boric acid as a potent urease-inhibition confounder requiring a borax-only control, and defines a pre-experimental validation protocol without claiming empirical proof."
+        "Model simulations and a 4,608-run Sobol global sensitivity analysis predict that volumetric shrinkage accelerates release in open hydrogels via radial shell thinning and reduces efflux only within dense low-hydration nanocomposites governed by free-volume collapse. "
+        "The model generates quantitative falsifiable predictions, stoichiometric calculations indicate that leached boric acid could act as a potent urease-inhibition confounder requiring a borax-only control, and a pre-experimental validation protocol is defined without claiming empirical proof."
     )
     add_body_para(doc, abstract_text, audit_log=prose_audit)
 
@@ -501,7 +506,7 @@ def build_manuscript() -> None:
     add_template_h1(doc, "Introduction")
     intro_paras = [
         (
-            "Granular urea supplies the primary synthetic nitrogen input across approximately 0.64 million hectares of Malaysian flooded rice paddies, including the Muda Agricultural Development Authority granary in northern Peninsular Malaysia. "
+            "Granular urea supplies the primary synthetic nitrogen input across approximately 0.64 million hectares of Malaysian flooded rice paddies, anchored by the Muda Agricultural Development Authority granary in northern Peninsular Malaysia (Firdaus et al. 2020). "
             "When surface-broadcast onto warm standing floodwater, solid urea dissolves rapidly and undergoes hydrolysis catalysed by topsoil urease at rates of 12.2–150.5 μg N g^{-1} h^{-1} (Khanif 1992). "
             "Hydrolysis releases alkalinity that elevates local granule-microsite pH from roughly 6.5–7.0 toward the ammonium carbonate buffer ceiling near 9.0–9.25 (Fenn and Hossner 1985; Gaudin 2019). "
             "Across this alkaline shift at 25 °C, the equilibrium mole fraction of volatile un-ionised ammonia rises 64.2-fold from 0.56% at pH 7.0 to 36.19% at pH 9.0, driving front-loaded gaseous nitrogen losses of 0.5–53% of applied nitrogen within three to four days across Malaysian paddy soils (Khanif 1992; Hussin 1995; Sommer et al. 2004; Choudhury and Kennedy 2005)."
@@ -511,10 +516,11 @@ def build_manuscript() -> None:
             "The urease inhibitor N-(n-butyl)thiophosphoric triamide reduces mean ammonia volatilisation from 31.0% to 14.8% of applied nitrogen across global field trials (Silva et al. 2017), yet it remains synthetic and degrades readily under warm, humid tropical storage. "
             "Conventional petrochemical polymer-coated controlled-release fertilisers extend nitrogen delivery physically, but they leave persistent synthetic shells in agricultural soils. "
             "Under Regulation (EU) 2019/1009 as amended by Commission Delegated Regulation (EU) 2024/2770, non-natural or chemically modified coating polymers must achieve at least 90% ultimate biodegradation in soil within 48 months plus their declared functionality period by 17 October 2028 (European Parliament and Council 2019; European Commission 2024). "
-            "This regulatory shift motivates biodegradable agro-waste barrier coatings derived from abundant regional feedstocks such as pineapple cannery peel pectin and amorphous rice-husk ash nanosilica (Adam et al. 2012; Ketnawa et al. 2012)."
+            "This regulatory shift motivates biodegradable agro-waste barrier coatings derived from abundant regional feedstocks such as pineapple cannery peel pectin and amorphous rice-husk ash nanosilica (Adam et al. 2012; Ketnawa et al. 2012; Rodsamran and Sothornvit 2019)."
         ),
         (
-            "A thin core–shell coating combining pectin, rice-husk ash nanosilica, and borax offers a conceptually appealing negative-feedback mechanism because aqueous boric acid ionises to tetrahedral tetrahydroxyborate with a freshwater p*K*_{B} of 9.24 at 25 °C, sitting within 0.05 pH units of the ammonium buffer ceiling at p*K*_{a} = 9.25 (Emerson et al. 1975; Millero 1979; Dickson 1990). "
+            "A thin core–shell coating combining pectin, rice-husk ash nanosilica, and borax offers a conceptually appealing negative-feedback mechanism because aqueous boric acid ionises to tetrahedral tetrahydroxyborate with a freshwater p*K*_{B}^{0} of 9.237 at 25 °C, matching the ammonium dissociation constant p*K*_{a} = 9.246 within 0.009 pH units at 25 °C (Emerson et al. 1975; Millero 1979; Dickson 1990). "
+            "Because ammonium dissociation shifts more strongly with temperature than boric acid ionisation, this separation widens to 0.103 pH units at 30 °C and 0.213 pH units at 35 °C, creating an intrinsic thermal divergence across tropical floodwaters that must be quantified dynamically. "
             "Tetrahedral borate forms reversible cyclic esters with carbohydrate vicinal diols under neutral-to-alkaline conditions (van Duin et al. 1984, 1985; Springsteen and Wang 2002; Yan et al. 2004; Peters 2014; Brooks and Sumerlin 2016). "
             "Spectroscopic work by Mendes et al. (2026) confirmed borate ester formation in polyvinyl-alcohol-free citrus pectin films via infrared absorption bands at 1350–1278 and 1108–1140 cm^{-1}. "
             "However, Mendes et al. (2026) also observed that higher borax loadings reduced tensile strength, raised film hydrophilicity, and failed to prevent partial aqueous solubilisation."
@@ -615,9 +621,10 @@ def build_manuscript() -> None:
     )
 
     fig1_cap = (
-        "**Figure 1.** Coupled spherical core–shell geometry and process-feedback architecture of the Formal Model. "
+        "**Figure 1.** Conceptual schematic of spherical core–shell geometry and process-feedback architecture in the Formal Model. "
         "**A.** Concentric spherical domain showing the solid urea core (*r*_{c} = 1.5 mm), the dynamically deforming composite shell of thickness δ(*t*) discretised into *N* = 20 mass-conserving finite-volume cells across η = 0–1, and the external flooded soil–water microsite (*L*_{ms} = 0.5 mm) where bulky soil urease operates. "
-        "**B.** Closed-loop coupling across spherical diffusion, external urease kinetics, alkalinity buffering, borate-gated volume shift, and the competing feedback between free-volume diffusivity collapse and radial shell thinning."
+        "**B.** Closed-loop coupling across spherical diffusion, external urease kinetics, alkalinity buffering, borate-gated volume shift, and the competing feedback between free-volume diffusivity collapse and radial shell thinning. "
+        "This figure represents a conceptual model schematic rather than experimental data."
     )
     add_aem_figure(doc, FIG_DIR / "fig1_model_architecture.png", fig1_cap, width_in=6.45, audit_log=prose_audit)
 
@@ -647,8 +654,9 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "Commercial granular urea prills exhibit diameters of 2–4 mm (baseline core radius *r*_{c} = 1.5 mm) with solid crystal density ρ_{u} = 1323 kg m^{-3} and molar mass *M*_{u} = 60.056 g mol^{-1}, matching the geometric baseline used by McQuillan et al. (2025) for shellac-coated urea. "
-            "Applying a thin dry shell mass fraction *w*_{c} between 0.10 and 0.15 preserves a finished nitrogen grade of 40.0–41.8 wt% N while keeping elemental boron input well below phytotoxic bulk-hydrogel levels. "
+            "Commercial granular urea prills exhibit diameters of 2–4 mm (baseline core radius *r*_{c} = 1.5 mm) with solid crystal density ρ_{u} = 1323 kg m^{-3} and molar mass *M*_{u} = 0.060056 kg mol^{-1} (60.056 g mol^{-1}), matching the geometric baseline used by McQuillan et al. (2025) for shellac-coated urea. "
+            "Throughout this Formal Model, dry coating mass fraction *w*_{c} is defined strictly on a finished-product basis as *w*_{c} = *m*_{shell} / (*m*_{core} + *m*_{shell}), so the shell-to-core mass ratio equals *w*_{c} / (1 − *w*_{c}). "
+            "Applying *w*_{c} between 0.10 and 0.15 onto 46.0 wt% N urea prills preserves a finished nitrogen grade of 46.0(1 − *w*_{c}) = 39.1–41.4 wt% N (40.5 wt% N at baseline *w*_{c} = 0.12) while keeping elemental boron input well below phytotoxic bulk-hydrogel levels. "
             "The baseline dry shell consists of 75 wt% crude pineapple-peel pectin (ρ_{pec} = 1500 kg m^{-3}), 17 wt% amorphous rice-husk ash nanosilica (ρ_{SiO2} = 2200 kg m^{-3}), and 8 wt% industrial borax decahydrate (Na_{2}B_{4}O_{7}·10H_{2}O, ρ_{bor} = 1730 kg m^{-3}). "
             "When borax loading *w*_{B} varies across 0.05–0.10 in sensitivity sweeps, the pectin fraction adjusts as *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B} so dry mass fractions sum strictly to unity."
         ),
@@ -734,7 +742,7 @@ def build_manuscript() -> None:
         doc,
         (
             "Two mechanistic corrections distinguish this formulation from conceptual assumptions that place urease catalysis and carboxylate buffering inside the coating shell. "
-            "First, native plant and soil bacterial ureases are large multimeric metalloproteins with molecular weights of 480–590 kDa and hydrodynamic diameters of roughly 12–14 nm. "
+            "First, native plant and soil bacterial ureases are large multimeric metalloproteins with molecular weights of 480–590 kDa and hydrodynamic diameters of roughly 12–14 nm, as established crystallographically for bacterial *Klebsiella aerogenes* urease and the 540 kDa jack bean hexamer (Jabri et al. 1995; Balasubramanian and Ponnuraj 2010). "
             "Within a dense barrier composite whose effective correlation length is 1.5–7.5 nm, bulky urease enzymes are sterically excluded from the coating interior and hydrolyse urea primarily within an external flooded soil–water microsite layer of thickness *L*_{ms} = 0.5 mm and volume *V*_{ms}. "
             "Second, pectin galacturonate carboxyl groups carry an intrinsic p*K*_{a} near 3.5 (Thakur et al. 1997; Sriamornsak 2003), meaning that their buffer factor *f*_{pec}(1 − *f*_{pec}) remains below 10^{-3} across pH 6.5–9.0. "
             "Pectin carboxylates therefore provide negligible pH buffering in the triggering window, leaving local alkalinity resistance governed by soil pore-water buffer capacity β_{soil} and the coupled borate pool β_{borate}."
@@ -833,24 +841,26 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Process 6 (All 3 boundary fluxes explicitly written)
+    # Process 6 (All 3 boundary fluxes + moving-mesh transform + k_m derivation)
     add_template_h3(doc, "Moving-boundary spherical diffusion and numerical discretisation")
     add_body_para(
         doc,
         (
-            "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity, anchored at 2.0 h for a 12 wt% shell at 25 °C (Shaviv et al. 2003a; McQuillan et al. 2025). "
-            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 19) and discretised onto *N* uniform dimensionless shells η_{*i*} ∈ [0, 1] with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3})."
+            "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity, anchored at *t*_{lag,ref} = 2.0 h for a 12 wt% shell at 25 °C with activation energy *E*_{a,hyd} = 18.7 kJ mol^{-1} (Shaviv et al. 2003a; McQuillan et al. 2025). "
+            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 19) and transformed onto a fixed dimensionless radial coordinate η = (*r* − *r*_{c}) / δ(*t*) spanning 0 to 1 across *N* uniform spherical finite-volume shells with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3}). "
+            "Integrating Equation 19 over each moving control volume yields the cell-mass balance in Equation 20, where gradual pH-driven boundary motion maintains a mesh Peclet number |*r*_{o} (dδ/d*t*)| / *D*_{eff} well below 0.01 so convective grid-drift transport is negligible relative to Fickian diffusion."
         ),
         audit_log=prose_audit,
     )
-    add_equation(doc, "∂*C* / ∂*t* = (1 / *r*^{2}) (∂ / ∂*r*) [ *r*^{2} *D*_{eff}(pH, *T*) (∂*C* / ∂*r*) ]", 19)
+    add_equation(doc, "∂*C* / ∂*t* = (1 / *r*^{2}) (∂ / ∂*r*) [ *r*^{2} *D*_{eff}(pH, *T*) (∂*C* / ∂*r*) ],     η = (*r* − *r*_{c}) / δ(*t*) ∈ [0, 1]", 19)
     add_equation(doc, "d*m*_{*i*} / d*t* = *Q*_{*i*} − *Q*_{*i*+1},     *C*_{*i*} = *m*_{*i*} / *V*_{*i*}(*t*),     d*M*_{core} / d*t* = −*Q*_{0},     d*M*_{rel} / d*t* = *Q*_{*N*}", 20)
     add_body_para(
         doc,
         (
             "Interfacial mass fluxes *Q*_{0}, *Q*_{*i*}, and *Q*_{*N*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equations 21 and 22). "
             "At the inner boundary *r* = *r*_{c}, core concentration remains pinned at *C*_{sat}(*T*) while *M*_{core} ≥ *V*_{core} *C*_{sat}(*T*) and switches continuously to *M*_{core} / *V*_{core} during the decay stage. "
-            "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1} (stagnant sphere Sherwood limit Sh = 2). "
+            "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1}. "
+            "Under the stagnant-sphere Sherwood limit Sh = 2 *k*_{m} *r*_{o} / *D*_{soil} = 2 at baseline *r*_{o} = 1.62 mm, this coefficient corresponds to a tortuosity-reduced saturated paddy soil diffusivity *D*_{soil} = 3.23 × 10^{-10} m^{2} s^{-1} (roughly 21% of pure-water *D*_{0} at 30 °C, matching porous-media scaling in McQuillan et al. 2025), yielding a shell Biot number Bi = *k*_{m} δ_{0} / *D*_{eff,0} ≈ 93 that confirms strictly shell-controlled transport. "
             "Because summing Equation 20 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
         ),
         audit_log=prose_audit,
@@ -884,31 +894,36 @@ def build_manuscript() -> None:
     t3_headers = ["Symbol", "Description", "Units", "Baseline (range)", "Primary source", "Epistemic basis"]
     t3_rows = [
         ["*r*_{c}", "Solid urea core radius", "mm", "1.5 (1.0–2.0)", "McQuillan et al. (2025)", "Measured prill grade"],
-        ["ρ_{u}", "Solid crystal urea density", "kg m^{-3}", "1323", "Lee and Lahti (1972)", "Measured physical constant"],
-        ["*w*_{c}", "Dry coating mass fraction", "wt%", "12 (10–15)", "Formulation design", "Design axis"],
-        ["*w*_{B}", "Borax decahydrate in shell", "wt%", "8 (5–10)", "Formulation design", "Design axis"],
-        ["*w*_{SiO2}", "RHA nanosilica in shell", "wt%", "17", "Adam et al. (2012)", "Design parameter"],
-        ["*C*_{sat}(*T*)", "Saturated urea concentration", "kg m^{-3}", "661.0 at 30 °C (624–698)", "Lee and Lahti (1972)", "Fitted to empirical data"],
-        ["*D*_{0}(*T*)", "Aqueous urea diffusivity", "m^{2} s^{-1}", "1.56 × 10^{-9} at 30 °C", "Gosting and Akeley (1952), Longsworth (1954)", "Measured and Arrhenius fitted"],
-        ["*r*_{s}", "Urea hydrodynamic radius", "nm", "0.25 (0.18–0.27)", "Stokes–Einstein bounds", "Derived from *D*_{0}"],
-        ["p*K*_{a}(NH_{4}^{+})", "Ammonium dissociation constant", "–", "9.095 at 30 °C (8.95–9.25)", "Emerson et al. (1975)", "Fitted to empirical data"],
-        ["p*K*_{B}^{0}(*T*)", "Freshwater boric acid p*K*_{B}", "–", "9.198 at 30 °C (9.16–9.24)", "Millero (1979), Dickson (1990)", "Fitted to empirical data"],
-        ["φ_{p,0}", "Baseline hydrated solid fraction", "–", "0.45 (cf. 0.10 open gel)", "Dense film assumption", "Assumed (test in WP2)"],
-        ["ξ_{0}", "Baseline correlation length", "nm", "1.5 (cf. 7.5 SANS gel)", "Maire du Poset et al. (2019)", "Assumed and bounded"],
-        ["*D*_{eff,0}", "Baseline hydrated shell *D*_{eff}", "m^{2} s^{-1}", "2.48 × 10^{-13} (0.5–2.0×)", "Anchored to McQuillan et al. (2025)", "Assumed plus 2× GSA axis"],
-        ["*Y*^{∗}", "Lustig–Peppas free-volume factor", "–", "1.2 (1.0–1.5)", "Lustig and Peppas (1988), Richbourg and Peppas (2020)", "Literature theoretical range"],
-        ["α", "Contraction sensitivity", "pH^{-1}", "0.10 (−0.10 to +0.20)", "Unproven in PVA-free pectin", "Free sensitivity axis (WP2)"],
-        ["*m*", "Mesh-size scaling exponent", "–", "−1/3 (−0.75 to −0.25)", "Richbourg and Peppas (2020)", "Theoretical sensitivity axis"],
-        ["*V*_{max}, *K*_{m}", "Microsite urease kinetics", "mol m^{-3} s^{-1}, mM", "1.0 × 10^{-3} (0.25–3.0×), 10", "Khanif (1992)", "Derived from field range"],
-        ["β_{soil}", "Soil pore-water buffer capacity", "mol m^{-3} pH^{-1}", "20.0", "Gaudin (2019)", "Representative paddy value"],
+        ["ρ_{u}, *M*_{u}", "Solid urea density and molar mass", "kg m^{-3}, kg mol^{-1}", "1323, 0.060056", "Lee and Lahti (1972)", "Measured physical constants"],
+        ["*w*_{c}", "Dry coating mass fraction *m*_{shell}/(*m*_{core}+*m*_{shell})", "wt%", "12 (10–15)", "Formulation design", "Design axis"],
+        ["*w*_{B}, *w*_{SiO2}", "Borax decahydrate and RHA nanosilica in dry shell", "wt%", "8 (5–10), 17", "Formulation design, Adam et al. (2012)", "Design axis and fixed filler"],
+        ["ρ_{pec}, ρ_{SiO2}, ρ_{bor}", "Dry component densities (pectin, SiO_{2}, borax)", "kg m^{-3}", "1500, 2200, 1730", "Thakur et al. (1997), Adam et al. (2012)", "Literature solid densities"],
+        ["*C*_{sat}(*T*)", "Saturated aqueous urea concentration", "kg m^{-3}", "661.0 at 30 °C (624–698)", "Lee and Lahti (1972)", "Fitted to empirical data"],
+        ["*D*_{0}(*T*), *E*_{a,D}", "Aqueous urea diffusivity and activation energy", "m^{2} s^{-1}, kJ mol^{-1}", "1.56 × 10^{-9} at 30 °C, 18.7", "Gosting and Akeley (1952), Longsworth (1954)", "Measured and Arrhenius fitted"],
+        ["*r*_{s}, *r*_{f}", "Urea molecular radius and Ogston chain radius", "nm", "0.25 (0.18–0.27), 0.50", "Amsden (1998)", "Derived from *D*_{0} and literature"],
+        ["p*K*_{a}(NH_{4}^{+})", "Freshwater ammonium dissociation constant", "–", "9.095 at 30 °C (8.95–9.25)", "Emerson et al. (1975)", "Fitted to empirical data"],
+        ["p*K*_{B}^{0}(*T*), Δp*K*_{B}", "Freshwater boric acid p*K*_{B}^{0} and ester/salinity shift", "–", "9.198 at 30 °C, 0.0 (−1.0 to 0.0)", "Millero (1979), Dickson (1990)", "Fitted plus sensitivity shift"],
+        ["φ_{p,0}, φ_{max}", "Baseline hydrated solid fraction and packing ceiling", "–", "0.45 (cf. 0.10 open), 0.88", "Dense film assumption", "Assumed (test in WP2)"],
+        ["ξ_{0}, *a*_{p}", "Baseline correlation length and SiO_{2} aspect ratio", "nm, –", "1.5 (cf. 7.5 SANS), 2.0", "Maire du Poset et al. (2019), Nielsen (1967)", "Assumed and bounded"],
+        ["*D*_{eff,0}, *s*_{D}", "Baseline hydrated shell *D*_{eff} (25 °C) and uncertainty factor", "m^{2} s^{-1}, –", "2.48 × 10^{-13}, 1.0 (0.5–2.0)", "Anchored to McQuillan et al. (2025)", "Assumed plus 2× GSA axis"],
+        ["*Y*^{∗}", "Lustig–Peppas free-volume scaling factor", "–", "1.2 (1.0–1.5)", "Lustig and Peppas (1988), Richbourg and Peppas (2020)", "Literature theoretical range"],
+        ["α", "Contraction sensitivity parameter", "pH^{-1}", "0.10 (−0.10 to +0.20)", "Unproven in PVA-free pectin", "Free sensitivity axis (WP2)"],
+        ["*m*", "Mesh-size volume scaling exponent", "–", "−1/3 (−0.75 to −0.25)", "Richbourg and Peppas (2020)", "Theoretical sensitivity axis"],
+        ["*V*_{max}, *K*_{m}, *E*_{a,u}", "Microsite urease kinetics (25 °C) and activation energy", "mol m^{-3} s^{-1}, mM, kJ mol^{-1}", "1.0 × 10^{-3} (0.25–3.0×), 10, 45.0", "Khanif (1992)", "Derived from field range"],
+        ["*L*_{ms}, *V*_{ms}", "External microsite thickness and baseline volume", "mm, m^{3}", "0.50, 2.20 × 10^{-8}", "Single-granule boundary layer", "Geometric modelling assumption"],
+        ["β_{soil}, *C*_{B,eff}, *C*_{pec,eff}", "Soil buffer capacity and coupled borate and pectin pools", "mol m^{-3} pH^{-1}, mol m^{-3}", "20.0, 89.4, 205.9", "Gaudin (2019), stoichiometry", "Representative plus derived"],
+        ["*k*_{ex,urea}, *k*_{ex,alk}", "Microsite urea dispersion and alkalinity dissipation rates", "s^{-1}", "1.5 × 10^{-5}, 2.5 × 10^{-6}", "Stagnant flooded boundary layer", "Assumed transport rates"],
+        ["*k*_{m}", "External film mass-transfer coefficient (Sh = 2 in soil)", "m s^{-1}", "2.0 × 10^{-7}", "Derived from *D*_{soil} (McQuillan et al. 2025)", "Derived (Bi ≈ 93)"],
+        ["*t*_{lag,ref}, *E*_{a,hyd}", "Reference hydration lag (12 wt%, 25 °C) and activation energy", "h, kJ mol^{-1}", "2.0, 18.7", "Shaviv et al. (2003a), McQuillan et al. (2025)", "Anchored hydration scaling"],
     ]
     add_aem_table(
         doc,
-        "**Table 3.** Model parameter provenance, baseline values, sensitivity ranges, and epistemic classification.",
+        "**Table 3.** Complete model parameter provenance, baseline values, sensitivity ranges, and epistemic classification.",
         t3_headers,
         t3_rows,
-        [0.82, 1.52, 0.78, 1.18, 1.35, 0.95],
-        font_size=8.0,
+        [0.90, 1.56, 0.78, 1.18, 1.26, 0.92],
+        footnote="Baseline dry pectin fraction satisfies compositional closure *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B}. Baseline hindrance *H*_{0} is evaluated at (φ_{p,0}, ξ_{0}, φ_{SiO2,sw0}) for each constitutive law in Equations 16–18 so every law shares the identical reference diffusivity *D*_{eff,0}(25 °C). Coupled pools *C*_{B,eff} and *C*_{pec,eff} are computed automatically from shell stoichiometry across shell plus microsite pore water.",
+        font_size=7.6,
         audit_log=prose_audit,
     )
 
@@ -1018,7 +1033,7 @@ def build_manuscript() -> None:
         t4_headers,
         t4_rows,
         [0.60, 0.58, 0.76, 0.60, 0.60, 0.62, 0.62, 0.54, 1.04, 0.64],
-        footnote="Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
+        footnote="All simulations in Table 4 use the Lustig–Peppas free-volume constitutive law with Nielsen nanosilica tortuosity (Equation 17). Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
         font_size=7.8,
         audit_log=prose_audit,
     )
@@ -1027,10 +1042,12 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "Variance-based Sobol global sensitivity analysis was conducted using quasi-Monte Carlo Saltelli–Jansen estimators across both a 6-parameter formulation-and-environment space (1,024 PDE evaluations, mean 72-h release 34.4%, SD 15.1 percentage points) and a 7-parameter space adding a 0.5–2.0× multiplier on baseline *D*_{eff} to capture Flory–Rehner structural uncertainty (1,152 PDE evaluations, mean 39.7%, SD 19.7 percentage points). "
+            "Variance-based Sobol global sensitivity analysis was conducted using SciPy's quasi-Monte Carlo Saltelli–Jansen estimator (Saltelli et al. 2010; Virtanen et al. 2020) with base sample size *N*_{base} = 512, random seed 2026, and 1,000 bias-corrected and accelerated (BCa) bootstrap resamples for 95% confidence intervals. "
+            "All varied parameters were sampled from independent uniform marginals while dry pectin fraction adjusted as *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B} to maintain compositional closure, using *N* = 12 finite-volume cells (agreeing within 0.008 percentage points of *N* = 80 at baseline). "
+            "Evaluations covered both a 6-parameter formulation-and-environment space (4,096 PDE evaluations, mean 72-h release 34.4%, SD 15.1 percentage points, Σ*S*_{1} = 0.951) and a 7-parameter space adding a 0.5–2.0× multiplier on baseline *D*_{eff} to capture Flory–Rehner structural uncertainty (4,608 PDE evaluations, mean 72-h release 39.8%, SD 19.9 percentage points, Σ*S*_{1} = 0.863). "
             "Results are presented in Figure 4A and Table 5. "
-            "In the 6-parameter analysis, contraction sensitivity α accounts for the overwhelming share of variance (*S*_{1} = 0.725, *S*_{T} = 0.751), followed by soil urease activity (*S*_{T} = 0.159), borax mass fraction (*S*_{T} = 0.115), floodwater temperature (*S*_{T} = 0.072), and dry shell mass fraction (*S*_{T} = 0.066). "
-            "Once 2× Flory–Rehner diffusivity uncertainty is included, α (*S*_{1} = 0.475, *S*_{T} = 0.587) and baseline diffusivity uncertainty (*S*_{1} = 0.300, *S*_{T} = 0.348) jointly explain 77.5% of first-order main-effect variance, while soil urease activity acts largely through nonlinear interaction with α (*S*_{T} = 0.128 compared with *S*_{1} = 0.042). "
+            "In the 6-parameter analysis, contraction sensitivity α accounts for the overwhelming share of variance (*S*_{1} = 0.671, *S*_{T} = 0.741), followed by soil urease activity (*S*_{T} = 0.144), borax mass fraction (*S*_{T} = 0.099), floodwater temperature (*S*_{T} = 0.069), and dry shell mass fraction (*S*_{T} = 0.064). "
+            "Once 2× Flory–Rehner diffusivity uncertainty is included, α (*S*_{1} = 0.413, *S*_{T} = 0.513) and baseline diffusivity uncertainty (*S*_{1} = 0.299, *S*_{T} = 0.333) jointly explain 71.2% of first-order main-effect variance, while soil urease activity acts substantially through nonlinear interaction with α (*S*_{T} = 0.123 compared with *S*_{1} = 0.060). "
             "By contrast, the mesh-size scaling exponent *m* contributes negligible variance (*S*_{T} < 0.001, changing 72-h release by only 0.88 percentage points across *m* = −0.25 to −0.75) because free-volume collapse via φ_{p} completely dominates over steric mesh obstruction for small urea molecules."
         ),
         audit_log=prose_audit,
@@ -1039,22 +1056,22 @@ def build_manuscript() -> None:
         doc,
         (
             "Mapping 72-h release reduction across the two controllable formulation axes (*w*_{c} = 10–15 wt%, *w*_{B} = 5–10 wt% at α = 0.10 pH^{-1} and 30 °C) reveals a clear Pareto boundary between release suppression and environmental boron safety (Fig. 4B). "
-            "Raising borax decahydrate loading from 5 to 10 wt% at 12 wt% shell increases 72-h attenuation sharply from 18.8% to 51.1%, whereas simultaneously pushing shell mass to 15 wt% and borax to 10 wt% breaches the 0.35 kg B ha^{-1} agronomic safety ceiling at a high-input application rate of 200 kg urea ha^{-1}. "
-            "The 12 wt% shell and 8 wt% borax decahydrate formulation sits cleanly inside the safe feasible interior while maintaining 36.8% 72-h attenuation and 41.1 wt% finished nitrogen grade."
+            "Raising borax decahydrate loading from 5 to 10 wt% at 12 wt% shell increases 72-h attenuation sharply from 18.8% to 51.1%, whereas simultaneously pushing shell mass to 15 wt% and borax to 10 wt% breaches the 0.35 kg B ha^{-1} agronomic safety ceiling at a high-input application rate of 200 kg core urea ha^{-1}. "
+            "The 12 wt% shell and 8 wt% borax decahydrate formulation sits cleanly inside the safe feasible interior while maintaining 36.8% 72-h attenuation and a 40.5 wt% finished nitrogen grade."
         ),
         audit_log=prose_audit,
     )
 
     fig4_cap = (
         "**Figure 4.** Variance-based Sobol global sensitivity ranking and formulation design space. "
-        "**A.** First-order (*S*_{1}) and total-order (*S*_{T}) Sobol indices with 95% bootstrap confidence intervals for 72-h urea release across the 7-parameter design-plus-uncertainty model (1,152 PDE runs). "
-        "**B.** Two-dimensional contour map of 72-h release reduction (%) at α = 0.10 pH^{-1} and 30 °C across dry shell mass fraction *w*_{c} and borax decahydrate loading *w*_{B}, overlaid with the 0.35 kg B ha^{-1} safety boundary at 200 kg urea ha^{-1} (dashed line) and the baseline design point (star at 12 wt% shell, 8 wt% borax)."
+        "**A.** First-order (*S*_{1}) and total-order (*S*_{T}) Sobol indices with 95% BCa bootstrap confidence intervals for 72-h urea release across the 7-parameter design-plus-uncertainty model (4,608 PDE runs, *N*_{base} = 512). "
+        "**B.** Two-dimensional contour map of 72-h release reduction (%) at α = 0.10 pH^{-1} and 30 °C across dry shell mass fraction *w*_{c} and borax decahydrate loading *w*_{B}, overlaid with the 0.35 kg B ha^{-1} safety boundary at 200 kg core urea ha^{-1} (dashed line) and the baseline design point (star at 12 wt% shell, 8 wt% borax)."
     )
     add_aem_figure(doc, FIG_DIR / "fig4_sobol_gsa_design_space.png", fig4_cap, width_in=6.45, audit_log=prose_audit)
 
     param_names = {
         "alpha": "Contraction sensitivity α (0.00–0.20 pH^{-1})",
-        "d_scale": "Flory–Rehner *D*_{eff} uncertainty (0.5–2.0×)",
+        "d_scale": "Flory–Rehner *D*_{eff} uncertainty *s*_{D} (0.5–2.0×)",
         "log10_urease": "Soil urease activity (0.25–3.0× baseline)",
         "w_b": "Borax decahydrate in shell *w*_{B} (5–10 wt%)",
         "temp_c": "Floodwater temperature *T* (25–35 °C)",
@@ -1062,28 +1079,45 @@ def build_manuscript() -> None:
         "mesh_exp": "Mesh-size scaling exponent *m* (−0.75 to −0.25)",
     }
     gsa6_map = df_gsa6.set_index("parameter").to_dict("index")
-    t5_headers = ["Parameter (uniform range)", "6-param *S*_{1}", "6-param *S*_{T}", "7-param *S*_{1}", "7-param *S*_{T} (95% CI)"]
+    t5_headers = [
+        "Parameter (uniform range)",
+        "6-param *S*_{1} (95% CI)",
+        "6-param *S*_{T} (95% CI)",
+        "7-param *S*_{1} (95% CI)",
+        "7-param *S*_{T} (95% CI)",
+    ]
     t5_rows = []
+    sum_s1_6 = sum(max(0.0, float(v["S1"])) for v in gsa6_map.values())
+    sum_st_6 = sum(max(0.0, float(v["ST"])) for v in gsa6_map.values())
+    sum_s1_7 = sum(max(0.0, float(r["S1"])) for _, r in df_gsa7.iterrows())
+    sum_st_7 = sum(max(0.0, float(r["ST"])) for _, r in df_gsa7.iterrows())
     for _, row in df_gsa7.iterrows():
         pk = row["parameter"]
         g6 = gsa6_map.get(pk)
-        s1_6 = f"{max(0.0, g6['S1']):.3f}" if g6 else "Not varied"
-        st_6 = f"{max(0.0, g6['ST']):.3f}" if g6 else "Not varied"
-        t5_rows.append([
-            param_names[pk],
-            s1_6,
-            st_6,
-            f"{max(0.0, row['S1']):.3f}",
-            f"{max(0.0, row['ST']):.3f} ({max(0.0, row['ST_ci_low']):.3f}–{row['ST_ci_high']:.3f})",
-        ])
+        if g6:
+            s1_6 = f"{max(0.0, g6['S1']):.3f} ({max(0.0, g6['S1_ci_low']):.3f}–{g6['S1_ci_high']:.3f})"
+            st_6 = f"{max(0.0, g6['ST']):.3f} ({max(0.0, g6['ST_ci_low']):.3f}–{g6['ST_ci_high']:.3f})"
+        else:
+            s1_6 = "Not varied"
+            st_6 = "Not varied"
+        s1_7 = f"{max(0.0, row['S1']):.3f} ({max(0.0, row['S1_ci_low']):.3f}–{row['S1_ci_high']:.3f})"
+        st_7 = f"{max(0.0, row['ST']):.3f} ({max(0.0, row['ST_ci_low']):.3f}–{row['ST_ci_high']:.3f})"
+        t5_rows.append([param_names[pk], s1_6, st_6, s1_7, st_7])
+    t5_rows.append([
+        "Sum of indices (Σ*S*_{1} ≤ 1.000)",
+        f"{sum_s1_6:.3f}",
+        f"{sum_st_6:.3f}",
+        f"{sum_s1_7:.3f}",
+        f"{sum_st_7:.3f}",
+    ])
     add_aem_table(
         doc,
         "**Table 5.** Variance-based Sobol sensitivity indices for 72-h urea release across 6-parameter and 7-parameter designs.",
         t5_headers,
         t5_rows,
-        [2.40, 0.82, 0.82, 0.82, 1.74],
-        footnote="Evaluated via Saltelli–Jansen estimators (1,024 PDE runs for 6 parameters, SD = 15.1 percentage points and 1,152 PDE runs for 7 parameters, SD = 19.7 percentage points). Small negative bootstrap sampling fluctuations near zero are truncated at 0.000.",
-        font_size=8.3,
+        [1.88, 1.18, 1.18, 1.18, 1.18],
+        footnote="Evaluated via SciPy Saltelli–Jansen estimators (*N*_{base} = 512, seed 2026, 1,000 BCa bootstrap resamples for 95% CIs, independent uniform marginals with *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B}), requiring 4,096 PDE runs for 6 parameters (SD = 15.1 percentage points) and 4,608 PDE runs for 7 parameters (SD = 19.9 percentage points). Small negative Monte Carlo sampling fluctuations near zero (e.g., *m* = −0.0005) are truncated at 0.000 for display.",
+        font_size=7.6,
         audit_log=prose_audit,
     )
 
@@ -1094,19 +1128,19 @@ def build_manuscript() -> None:
             "Stress testing across Malaysian soil urease activity (0.25×, 1.0×, and 3.0× baseline) and tropical floodwater temperatures (25, 30, and 35 °C) highlights both the adaptive advantage and thermal vulnerability of a borate-gated coating (Fig. 5A). "
             "At 30 °C and α = 0.10 pH^{-1}, raising urease activity from 0.25× to 3.0× drives 72-h microsite pH from 8.76 to 9.03, deepening shell contraction (*f*_{V} from 0.819 to 0.726) and strengthening 72-h release attenuation from 12.0% to 45.2% (*t*_{50} = 123.7 h). "
             "The coating therefore throttles release most strongly in biologically active soils where volatilisation risk is highest. "
-            "Warming floodwater from 25 °C to 35 °C at baseline urease imposes a compounded penalty by accelerating aqueous diffusion (+27.8%), elevating core solubility (+11.9%), and lowering the ammonium equilibrium pH ceiling from 9.20 to 8.90. "
+            "Warming floodwater from 25 °C to 35 °C at baseline urease imposes a compounded thermal penalty by accelerating aqueous diffusion (+27.8%), elevating core solubility (+11.9%), lowering the ammonium equilibrium pH ceiling from 9.20 to 8.90, and widening the mismatch between ammonium p*K*_{a} and freshwater boric acid p*K*_{B}^{0} from 0.009 to 0.213 pH units. "
             "Consequently, 72-h release rises from 26.7% at 25 °C to 43.1% at 35 °C (+61.5% relative increase), compressing relative contraction advantage from 41.0% to 27.3%. "
-            "Lowering apparent boric acid p*K*_{B} by −0.5 units to represent *cis*-diol ester acidification or floodwater salinity strengthens 72-h attenuation at 30 °C from 36.8% to 81.8%, showing that small chemical shifts in borate binding affinity strongly leverage early contraction."
+            "Lowering apparent boric acid p*K*_{B}^{0} by Δp*K*_{B} = −0.5 units to represent *cis*-diol ester acidification or floodwater salinity strengthens 72-h attenuation at 30 °C from 36.8% to 81.8%, showing that small chemical shifts in borate binding affinity strongly leverage early contraction."
         ),
         audit_log=prose_audit,
     )
     add_body_para(
         doc,
         (
-            "Exact boron stoichiometry across Malaysian paddy urea application rates (80 kg ha^{-1} baseline federal allocation, 140 kg ha^{-1} surveyed granary average, and 200 kg ha^{-1} high-input ceiling) demonstrates why reagent hydration state must be controlled strictly (Fig. 5B, Table 6). "
+            "Exact boron stoichiometry across Malaysian paddy core urea application rates (equivalent-nitrogen basis at 80 kg core urea ha^{-1} baseline federal allocation, 140 kg core urea ha^{-1} surveyed granary average, and 200 kg core urea ha^{-1} high-input ceiling) demonstrates why reagent hydration state must be controlled strictly (Fig. 5B, Table 6). "
             "Borax decahydrate (11.34 wt% B) delivers 0.099–0.247 kg B ha^{-1} per season at the baseline 12 wt% shell and 8 wt% borax configuration. "
-            "At 140 kg urea ha^{-1}, this 0.173 kg B ha^{-1} dose corresponds to a worst-case 100% instantaneous concentration of 0.346 mg B L^{-1} in 5 cm standing floodwater (nearly sixfold below the 2.0 mg B L^{-1} irrigation toxicity threshold of Dobermann and Fairhurst 2000) and accumulates to 1.85 mg B kg^{-1} after 10 years (20 seasons) under zero leaching, remaining below the 4–5 mg B kg^{-1} soil toxicity limit. "
-            "Substituting anhydrous borax (21.49 wt% B) nearly doubles elemental boron input and breaches the 0.35 kg B ha^{-1} safety gate above 140 kg urea ha^{-1} whenever shell loading or borax content exceeds baseline. "
+            "At 140 kg core urea ha^{-1}, this 0.173 kg B ha^{-1} dose corresponds to a worst-case 100% instantaneous concentration of 0.346 mg B L^{-1} in 5 cm standing floodwater (nearly sixfold below the 2.0 mg B L^{-1} irrigation toxicity threshold of Dobermann and Fairhurst 2000) and accumulates to 1.85 mg B kg^{-1} after 10 years (20 seasons) under zero leaching, remaining below the 4–5 mg B kg^{-1} soil toxicity limit. "
+            "Substituting anhydrous borax (21.49 wt% B) nearly doubles elemental boron input and breaches the 0.35 kg B ha^{-1} safety gate above 140 kg core urea ha^{-1} whenever shell loading or borax content exceeds baseline. "
             "At the single-granule scale, however, leaching just 10% of the shell's 2.14 μmol boron pool into a 1 mm aqueous boundary shell generates 4.17 mM boron, exceeding the 0.20 mM urease inhibition constant *K*_{i} by 20.9-fold (Breitenbach and Hausinger 1988; Benini et al. 2004), and diluting into a 5 mm saturated soil hemisphere still yields 1.68 mM boron (8.4× *K*_{i}). "
             "Even trace boron leaching can therefore suppress soil urease chemically, creating a direct experimental confounder that must be isolated in soil trials."
         ),
@@ -1116,12 +1150,12 @@ def build_manuscript() -> None:
     fig5_cap = (
         "**Figure 5.** Tropical stress-test responses and agronomic boron safety envelope. "
         "**A.** Predicted 72-h urea release reduction (%) at α = 0.10 pH^{-1} across floodwater temperatures of 25–35 °C and three soil urease activity levels (0.25×, 1.0×, and 3.0× baseline). "
-        "**B.** Seasonal elemental boron loading (kg B ha^{-1}) comparing borax decahydrate (11.34 wt% B) and anhydrous borax (21.49 wt% B) across Malaysian paddy urea rates (80, 140, and 200 kg urea ha^{-1}) and coating configurations against the 0.35 kg B ha^{-1} experimental safety gate (dashed line)."
+        "**B.** Seasonal elemental boron loading (kg B ha^{-1}) comparing borax decahydrate (11.34 wt% B) and anhydrous borax (21.49 wt% B) across Malaysian paddy core urea rates (80, 140, and 200 kg core urea ha^{-1}) and coating configurations against the 0.35 kg B ha^{-1} experimental safety gate (dashed line)."
     )
     add_aem_figure(doc, FIG_DIR / "fig5_tropical_stress_boron.png", fig5_cap, width_in=6.45, audit_log=prose_audit)
 
     t6_headers = [
-        "Application scenario", "Urea (kg ha^{-1})", "*w*_{c} / *w*_{B} (%)",
+        "Application scenario", "Core urea (kg ha^{-1})", "*w*_{c} / *w*_{B} (%)",
         "B decahydrate (kg B ha^{-1})", "B anhydrous (kg B ha^{-1})",
         "Max 5 cm water B (mg L^{-1})", "10-yr soil B (mg kg^{-1})", "Gate ≤ 0.35 (deca / anhyd)"
     ]
@@ -1144,8 +1178,8 @@ def build_manuscript() -> None:
         "**Table 6.** Seasonal elemental boron stoichiometry and flooded-rice safety margins for borax decahydrate versus anhydrous borax.",
         t6_headers,
         t6_rows,
-        [1.22, 0.68, 0.72, 0.84, 0.82, 0.82, 0.74, 0.76],
-        footnote="Floodwater concentration assumes worst-case 100% instantaneous borax decahydrate release into 5 cm standing water (500 m^{3} ha^{-1}, IRRI hazard limit > 2.0 mg B L^{-1}). Ten-year soil accumulation assumes 20 paddy seasons with zero leaching into the top 15 cm plow layer at 1250 kg m^{-3} bulk density, compared against the IRRI critical limit of 4–5 mg B kg^{-1} (Dobermann and Fairhurst 2000).",
+        [1.20, 0.72, 0.70, 0.84, 0.82, 0.82, 0.74, 0.76],
+        footnote="Application rates denote core urea mass (equivalent-nitrogen basis matching uncoated urea). Because *w*_{c} is defined on a finished-product basis, shell mass equals *m*_{core} *w*_{c}/(1 − *w*_{c}). Applying an equal total finished-product mass instead lowers boron input by (1 − *w*_{c}), reducing the high-input 200 kg ha^{-1} (15% shell, 10% borax decahydrate) loading from 0.400 to 0.340 kg B ha^{-1} (Pass). Floodwater concentration assumes worst-case 100% instantaneous borax decahydrate release into 5 cm standing water (500 m^{3} ha^{-1}, IRRI hazard limit > 2.0 mg B L^{-1}). Ten-year soil accumulation assumes 20 paddy seasons with zero leaching into the top 15 cm plow layer at 1250 kg m^{-3} bulk density against the IRRI critical limit of 4–5 mg B kg^{-1} (Dobermann and Fairhurst 2000).",
         font_size=7.8,
         audit_log=prose_audit,
     )
@@ -1190,7 +1224,7 @@ def build_manuscript() -> None:
         ),
         (
             "Second, the 7-parameter Sobol global sensitivity analysis provides an explicit, quantitative priority order for experimental investment. "
-            "Contraction sensitivity α and baseline hydrated diffusivity uncertainty together govern 77.5% of first-order variance in 72-h urea release, whereas the Flory–Rehner mesh-size scaling exponent *m* accounts for less than 0.1% of variance. "
+            "Contraction sensitivity α and baseline hydrated diffusivity uncertainty together govern 71.2% of first-order variance in 72-h urea release, whereas the Flory–Rehner mesh-size scaling exponent *m* accounts for less than 0.1% of variance. "
             "Experimentalists should therefore avoid spending early resources on complex scattering characterisations of mesh scaling exponents and focus immediately on measuring gravimetric swelling-versus-pH curves, wet film thickness, and direct urea diffusion coefficients across pH 6.5–9.0. "
             "Moreover, the strong nonlinear interaction between α and soil urease activity confirms that static deionized-water assays alone underestimate how self-regulating coatings behave under high-urease tropical paddy conditions."
         ),
@@ -1201,7 +1235,7 @@ def build_manuscript() -> None:
         ),
         (
             "To test every critical assumption rigorously without overclaiming empirical readiness, we propose a five-stage experimental falsification roadmap structured as sequential work packages. "
-            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction and membrane ultrafiltration of pineapple cannery peel, which comprises 29–40% of fruit mass compared with only 2–4% for crowns (Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
+            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction of pineapple cannery peel pectin (Rodsamran and Sothornvit 2019) concentrated via membrane ultrafiltration (Davitadze et al. 2023), exploiting peel waste that comprises 29–40% of fruit mass compared with only 2–4% for crowns (Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
             "Following Mendes et al. (2026), films should be dispersed via room-temperature high-shear agitation rather than static heating at 85 °C to avoid surface cracking, minimising glycerol plasticiser that competes for borate ions, while screening low-methoxyl against high-methoxyl pectin via infrared spectroscopy to evaluate the trade-off between baseline carboxylate charge and alkaline β-elimination."
         ),
         (
@@ -1366,7 +1400,7 @@ def build_manuscript() -> None:
     )
 
     # ------------------------------------------------------------------
-    # REFERENCES (67 VERIFIED PENSOFT ENTRIES)
+    # REFERENCES (73 VERIFIED PENSOFT ENTRIES)
     # ------------------------------------------------------------------
     add_template_h1(doc, "References")
     formatted_refs = load_all_references(USED_REF_KEYS)
@@ -1378,6 +1412,7 @@ def build_manuscript() -> None:
         ref_markup = (
             ref_text.replace("Proteus mirabilis", "*Proteus mirabilis*")
             .replace("Folsomia candida", "*Folsomia candida*")
+            .replace("Klebsiella aerogenes", "*Klebsiella aerogenes*")
         )
         emit_runs(p, ref_markup, font_size=10.5, color=BLACK)
 
