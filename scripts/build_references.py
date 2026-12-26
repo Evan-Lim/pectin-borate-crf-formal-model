@@ -130,6 +130,17 @@ NON_DOI_REFS: dict[str, dict] = {
         "page": "115–120",
         "doi": "",
     },
+    "lim2026": {
+        "type": "book",
+        "authors": [
+            {"family": "Lim Hong Yan", "given": "Evan"},
+            {"family": "Tan", "given": "Yun En"},
+        ],
+        "year": 2026,
+        "title": "A coupled pH, swelling, and diffusion formal model for a hypothesised pectin, rice-husk nanosilica, and borate core–shell urea coating (version 1.0.0)",
+        "publisher": "Zenodo.",
+        "url": "https://doi.org/10.5281/zenodo.25647933",
+    },
     "sriamornsak2003": {
         "type": "journal",
         "authors": [{"family": "Sriamornsak", "given": "Pornsak"}],

@@ -1,6 +1,11 @@
 # Pectin–RHA Nanosilica–Borate Core–Shell Urea Coating Formal Model (v1.0.0)
 
-Reproducible Python implementation accompanying the Formal Model manuscript submitted to *Agricultural and Environmental Modelling* (AEM).
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25647933.svg)](https://doi.org/10.5281/zenodo.25647933)
+
+Reproducible Python implementation accompanying the Formal Model manuscript submitted to *Agricultural and Environmental Modelling* (AEM) by **Evan Lim Hong Yan** (ORCID `0009-0002-2011-8076`) and **Tan Yun En** (ORCID `0009-0001-0539-3726`), Department of Electrical Engineering, Faculty of Engineering, University of Malaya, Kuala Lumpur, Malaysia.
+
+- **Development repository:** https://github.com/Evan-Lim/pectin-borate-crf-formal-model
+- **Permanent Zenodo archive:** https://doi.org/10.5281/zenodo.25647933
 
 ## Overview
 

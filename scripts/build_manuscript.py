@@ -84,6 +84,7 @@ USED_REF_KEYS = [
     "korsmeyer1983",
     "lakshani2023",
     "lee1972",
+    "lim2026",
     "longsworth1954",
     "lustig1988",
     "maireduposet2019",
@@ -1346,8 +1347,8 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "All Python source code implementing the coupled finite-volume spherical solver, empirical kinetic benchmarks, Sobol global sensitivity analyses, boron stoichiometry calculations, automated unit tests, and figure-reproduction scripts is openly available under the MIT License at [GitHub repository URL to be inserted upon upload] with a permanent archival snapshot archived at Zenodo under [Zenodo DOI to be minted prior to submission]. "
-            "All derived CSV simulation tables supporting Figs 2–5 and Tables 2–6 are deposited alongside the archived software release under a CC BY 4.0 license."
+            "All Python source code implementing the coupled finite-volume spherical solver, empirical kinetic benchmarks, Sobol global sensitivity analyses, boron stoichiometry calculations, automated unit tests, and figure-reproduction scripts is openly available under the MIT License in the development repository at https://github.com/Evan-Lim/pectin-borate-crf-formal-model with a permanent archival snapshot deposited on Zenodo at https://doi.org/10.5281/zenodo.25647933 (Lim Hong Yan and Tan 2026). "
+            "All derived CSV simulation tables supporting Figs 2–5 and Tables 2–6 are archived alongside the software release under a CC BY 4.0 license."
         ),
         space_after=6.0,
         audit_log=prose_audit,
@@ -1461,7 +1462,7 @@ def run_strict_audits(docx_path: Path, abstract_text: str, prose_audit: list[str
     )
     punct_issues = []
     for idx, para in enumerate(prose_audit):
-        cleaned = pure_cite_re.sub("", para)
+        cleaned = re.sub(r"https?://\S+", "", pure_cite_re.sub("", para))
         for ch, lbl in (("—", "EMDASH"), (":", "COLON"), (";", "SEMICOLON")):
             if ch in cleaned:
                 punct_issues.append((idx, lbl, cleaned[:110]))
