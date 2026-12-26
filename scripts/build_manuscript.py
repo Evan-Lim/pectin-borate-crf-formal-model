@@ -489,7 +489,8 @@ def build_manuscript() -> None:
         "Here we present a Formal Model specification and exploratory numerical analysis for a single spherical core–shell urea granule under flooded tropical paddy conditions. "
         "The process-based model couples moving-boundary finite-volume spherical diffusion, external microsite urease kinetics, pH buffering, temperature-dependent thermodynamics across 25–35 °C, and a parameterised volumetric response spanning anionic Donnan swelling and borate-gated contraction. "
         "Model simulations and a 4,608-run Sobol global sensitivity analysis predict that volumetric shrinkage accelerates release in open hydrogels via radial shell thinning and reduces efflux only within dense low-hydration nanocomposites governed by free-volume collapse. "
-        "The model generates quantitative falsifiable predictions, stoichiometric calculations indicate that leached boric acid could act as a potent urease-inhibition confounder requiring a borax-only control, and a pre-experimental validation protocol is defined without claiming empirical proof."
+        "The model generates five quantitative falsifiable predictions paired with a pre-experimental validation protocol without claiming empirical proof. "
+        "Stoichiometric calculations further indicate that leached boric acid could act as a potent urease-inhibition confounder requiring a mandatory borax-only control."
     )
     add_body_para(doc, abstract_text, audit_log=prose_audit)
 
@@ -860,7 +861,8 @@ def build_manuscript() -> None:
             "Interfacial mass fluxes *Q*_{0}, *Q*_{*i*}, and *Q*_{*N*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equations 21 and 22). "
             "At the inner boundary *r* = *r*_{c}, core concentration remains pinned at *C*_{sat}(*T*) while *M*_{core} ≥ *V*_{core} *C*_{sat}(*T*) and switches continuously to *M*_{core} / *V*_{core} during the decay stage. "
             "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1}. "
-            "Under the stagnant-sphere Sherwood limit Sh = 2 *k*_{m} *r*_{o} / *D*_{soil} = 2 at baseline *r*_{o} = 1.62 mm, this coefficient corresponds to a tortuosity-reduced saturated paddy soil diffusivity *D*_{soil} = 3.23 × 10^{-10} m^{2} s^{-1} (roughly 21% of pure-water *D*_{0} at 30 °C, matching porous-media scaling in McQuillan et al. 2025), yielding a shell Biot number Bi = *k*_{m} δ_{0} / *D*_{eff,0} ≈ 93 that confirms strictly shell-controlled transport. "
+            "Setting the stagnant-sphere Sherwood number Sh = 2 *k*_{m} *r*_{o} / *D*_{soil} = 2 at baseline outer radius *r*_{o} = 1.62 mm gives this coefficient for a tortuosity-reduced saturated paddy soil diffusivity *D*_{soil} = 3.23 × 10^{-10} m^{2} s^{-1} (roughly 21% of pure-water *D*_{0} at 30 °C, matching porous-media scaling in McQuillan et al. 2025). "
+            "Evaluating the shell Biot number with the baseline hydrated swollen shell thickness δ_{0} = 115.8 μm (at φ_{p,0} = 0.45) yields Bi = *k*_{m} δ_{0} / *D*_{eff,0} ≈ 93, confirming strictly shell-controlled transport. "
             "Because summing Equation 20 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
         ),
         audit_log=prose_audit,
@@ -1104,7 +1106,7 @@ def build_manuscript() -> None:
         st_7 = f"{max(0.0, row['ST']):.3f} ({max(0.0, row['ST_ci_low']):.3f}–{row['ST_ci_high']:.3f})"
         t5_rows.append([param_names[pk], s1_6, st_6, s1_7, st_7])
     t5_rows.append([
-        "Sum of indices (Σ*S*_{1} ≤ 1.000)",
+        "Sum (Σ*S*_{1} / Σ*S*_{T})",
         f"{sum_s1_6:.3f}",
         f"{sum_st_6:.3f}",
         f"{sum_s1_7:.3f}",
@@ -1235,7 +1237,7 @@ def build_manuscript() -> None:
         ),
         (
             "To test every critical assumption rigorously without overclaiming empirical readiness, we propose a five-stage experimental falsification roadmap structured as sequential work packages. "
-            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction of pineapple cannery peel pectin (Rodsamran and Sothornvit 2019) concentrated via membrane ultrafiltration (Davitadze et al. 2023), exploiting peel waste that comprises 29–40% of fruit mass compared with only 2–4% for crowns (Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
+            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction of pineapple cannery peel pectin (Rodsamran and Sothornvit 2019) concentrated via membrane ultrafiltration (Davitadze 2023), exploiting peel waste that comprises 29–40% of fruit mass compared with only 2–4% for crowns (Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
             "Following Mendes et al. (2026), films should be dispersed via room-temperature high-shear agitation rather than static heating at 85 °C to avoid surface cracking, minimising glycerol plasticiser that competes for borate ions, while screening low-methoxyl against high-methoxyl pectin via infrared spectroscopy to evaluate the trade-off between baseline carboxylate charge and alkaline β-elimination."
         ),
         (
