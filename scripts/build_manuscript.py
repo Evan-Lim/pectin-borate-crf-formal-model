@@ -466,7 +466,7 @@ def build_manuscript() -> None:
     )
     add_body_para(
         doc,
-        "† Corresponding author ([corresponding email]), ORCID 0009-0002-2011-8076 (Evan Lim Hong Yan), ORCID 0009-0001-0539-3726 (Tan Yun En)",
+        "† Corresponding author (evanlim804@gmail.com), ORCID 0009-0002-2011-8076 (Evan Lim Hong Yan), ORCID 0009-0001-0539-3726 (Tan Yun En)",
         space_after=8.0,
         font_size=10.0,
     )
@@ -491,7 +491,7 @@ def build_manuscript() -> None:
     # KEYWORDS (8 keywords, alphabetical, differing from title words, no period)
     # ------------------------------------------------------------------
     add_template_h2(doc, "Keywords")
-    keywords_text = "ammonia volatilisation, controlled-release fertiliser, global sensitivity analysis, hydrogel transport, Malaysian paddy, moving-boundary diffusion, spherical granule, urease kinetics"
+    keywords_text = "ammonia volatilisation, controlled-release fertiliser, global sensitivity analysis, hydrogel transport, Malaysian paddy, moving-boundary mass transfer, spherical granule, urease kinetics"
     add_body_para(doc, keywords_text, space_after=10.0, audit_log=prose_audit)
 
     # ------------------------------------------------------------------
