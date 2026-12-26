@@ -132,6 +132,8 @@ def compute_geometry(params: ModelParams) -> dict[str, float]:
         "delta_0": delta_0,
         "phi_sio2_dry": phi_sio2_dry,
         "v_ms": v_ms,
+        "v_water_coupled": v_water_coupled,
+        "r_v_ms": v_ms / v_water_coupled,
         "c_borate_eff": c_borate_eff,
         "c_pectin_eff": c_pectin_eff,
     }
@@ -317,10 +319,12 @@ def run_simulation(
             # Pectin carboxylate pKa = 3.5 -> negligible across pH 6.5-9.0
             f_pec = 1.0 / (1.0 + 10.0 ** (3.5 - ph))
             beta_pectin = 2.303 * geom["c_pectin_eff"] * f_pec * (1.0 - f_pec)
-            beta_tot = params.beta_soil + beta_borate + beta_pectin
+            # Volume-consistent coupled-water pH balance (r_v = V_ms / V_water_coupled)
+            r_v = geom["r_v_ms"]
+            beta_tot = r_v * params.beta_soil + beta_borate + beta_pectin
 
             ceiling_damp = 1.0 - np.exp(-max(0.0, ph_eq - ph) / 0.25)
-            dy[idx_ph] = (2.0 * r_u / beta_tot) * ceiling_damp - params.k_ex_alk * (ph - params.ph_0)
+            dy[idx_ph] = (2.0 * r_v * r_u / beta_tot) * ceiling_damp - params.k_ex_alk * (ph - params.ph_0)
 
         return dy
 
