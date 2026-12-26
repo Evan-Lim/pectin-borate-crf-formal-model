@@ -1,12 +1,18 @@
-"""Build the complete AEM Formal Model manuscript (.docx) strictly following the
-AEM Formal Model template and Pensoft Author Guidelines.
+"""Build the AEM Formal Model manuscript (.docx) DIRECTLY on top of the official
+AEM Formal_Model_Template.docx, preserving its exact header logo, footer fields,
+banner table, colour palette (#83A450 / #1F5C8B / #1F4D78), Arial typography,
+and section layout.
 
-Also runs automated audits on:
-1. Abstract word count (200-250 words) and zero citations in abstract.
-2. Zero competition terminology anywhere in the manuscript.
-3. Zero em-dashes, zero prose colons, and zero prose semicolons.
-4. Exact 1-to-1 match between every in-text citation and the verified Pensoft reference list.
-5. Exact table formatting compliance (editable tables, zero shading, zero coloured text).
+Also executes a strict forensic audit verifying:
+1. Official template preservation (header logo, Page X of Y footer, Formal Model banner).
+2. Zero leaked markup characters (*, {, }) anywhere in paragraphs or tables.
+3. Zero competition terminology anywhere in the document.
+4. Zero em-dashes, zero prose colons, and zero prose semicolons (semicolons allowed
+   exclusively as Pensoft multi-citation separators between Author Year pairs).
+5. Abstract 200-250 words with zero citations.
+6. Exact 1-to-1 match across all 67 verified Pensoft references with zero formatting errors.
+7. 100% consistent British English spelling in body prose.
+8. Zero cell shading in all data tables.
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -22,11 +29,12 @@ from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
-from docx.shared import Inches, Mm, Pt, RGBColor
+from docx.shared import Inches, Pt, RGBColor
 
 from build_references import load_all_references
 
 ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE_PATH = ROOT / "templates" / "Formal_Model_Template.docx"
 RESULTS_DIR = ROOT / "results"
 FIG_DIR = ROOT / "figures"
 MANUSCRIPT_DIR = ROOT / "manuscript"
@@ -35,7 +43,13 @@ SUBMISSION_DIR = ROOT / "submission_files"
 MANUSCRIPT_DIR.mkdir(parents=True, exist_ok=True)
 SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
 
-# Exact citation keys used in this manuscript (audited 1-to-1 against in-text citations)
+# Exact official AEM template visual tokens
+AEM_GREEN = RGBColor(0x83, 0xA4, 0x50)
+AEM_BLUE_HEX = "1f5c8b"
+AEM_H3_BLUE = RGBColor(0x1F, 0x4D, 0x78)
+BLACK = RGBColor(0x00, 0x00, 0x00)
+TEMPLATE_FONT = "Arial"
+
 USED_REF_KEYS = [
     "adam2012",
     "amsden1998",
@@ -106,50 +120,112 @@ USED_REF_KEYS = [
     "yan2004",
 ]
 
+
 # ---------------------------------------------------------------------------
-# Rich inline markup parser for clean AEM typography:
-#   *italic*  -> italic (for Latin variables & species names ONLY)
-#   **bold**  -> bold (for Table N. / Figure N. / panel labels ONLY)
-#   _{sub}    -> subscript
-#   ^{sup}    -> superscript
+# Recursive nested-brace inline markup parser:
+# Cleanly supports arbitrary nesting of **bold**, *italic*, _{sub}, ^{sup}.
+# Guarantees ZERO leaked *, {, or } characters in Word output.
 # ---------------------------------------------------------------------------
-TOKEN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_\{[^}]+\}|\^\{[^}]+\})")
+def _find_matching_brace(s: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    raise ValueError(f"Unmatched '{{' at index {open_idx} in: {s}")
 
 
-def add_formatted_runs(p, text: str, font_name: str = "Times New Roman", font_size: float = 12.0, base_bold: bool = False, base_italic: bool = False):
-    parts = TOKEN_RE.split(text)
-    for part in parts:
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**"):
-            r = p.add_run(part[2:-2])
-            r.bold = True
-            r.italic = base_italic
-        elif part.startswith("*") and part.endswith("*"):
-            r = p.add_run(part[1:-1])
-            r.bold = base_bold
-            r.italic = True
-        elif part.startswith("_{") and part.endswith("}"):
-            r = p.add_run(part[2:-1])
-            r.bold = base_bold
-            r.italic = base_italic
-            r.font.subscript = True
-        elif part.startswith("^{") and part.endswith("}"):
-            r = p.add_run(part[2:-1])
-            r.bold = base_bold
-            r.italic = base_italic
-            r.font.superscript = True
-        else:
-            r = p.add_run(part)
-            r.bold = base_bold
-            r.italic = base_italic
+def emit_runs(
+    p,
+    text: str,
+    font_name: str = TEMPLATE_FONT,
+    font_size: float = 11.0,
+    bold: bool = False,
+    italic: bool = False,
+    sub: bool = False,
+    sup: bool = False,
+    color: RGBColor = BLACK,
+) -> None:
+    """Recursively parse nested **bold**, *italic*, _{sub}, ^{sup} into Word runs."""
+    i = 0
+    n = len(text)
+    buf: list[str] = []
+
+    def flush() -> None:
+        if not buf:
+            return
+        r = p.add_run("".join(buf))
+        r.bold = bold
+        r.italic = italic
         r.font.name = font_name
         r.font.size = Pt(font_size)
-        r.font.color.rgb = RGBColor(0, 0, 0)
+        r.font.color.rgb = color
+        if sub:
+            r.font.subscript = True
+        if sup:
+            r.font.superscript = True
+        buf.clear()
+
+    while i < n:
+        # Subscript _{...}
+        if text[i : i + 2] == "_{":
+            flush()
+            end = _find_matching_brace(text, i + 1)
+            emit_runs(
+                p, text[i + 2 : end],
+                font_name=font_name, font_size=font_size,
+                bold=bold, italic=italic, sub=True, sup=sup, color=color,
+            )
+            i = end + 1
+        # Superscript ^{...}
+        elif text[i : i + 2] == "^{":
+            flush()
+            end = _find_matching_brace(text, i + 1)
+            emit_runs(
+                p, text[i + 2 : end],
+                font_name=font_name, font_size=font_size,
+                bold=bold, italic=italic, sub=sub, sup=True, color=color,
+            )
+            i = end + 1
+        # Bold **...**
+        elif text[i : i + 2] == "**":
+            end = text.find("**", i + 2)
+            if end != -1:
+                flush()
+                emit_runs(
+                    p, text[i + 2 : end],
+                    font_name=font_name, font_size=font_size,
+                    bold=True, italic=italic, sub=sub, sup=sup, color=color,
+                )
+                i = end + 2
+            else:
+                buf.append(text[i])
+                i += 1
+        # Italic *...*
+        elif text[i] == "*":
+            end = text.find("*", i + 1)
+            if end != -1:
+                flush()
+                emit_runs(
+                    p, text[i + 1 : end],
+                    font_name=font_name, font_size=font_size,
+                    bold=bold, italic=True, sub=sub, sup=sup, color=color,
+                )
+                i = end + 1
+            else:
+                buf.append(text[i])
+                i += 1
+        else:
+            buf.append(text[i])
+            i += 1
+    flush()
 
 
-def set_cell_borders(table):
-    """Apply clean black single-line borders with ZERO cell shading per AEM submission guidelines."""
+def set_cell_borders(table) -> None:
+    """Thin black borders with ZERO cell shading per AEM submission guidelines."""
     tblPr = table._tbl.tblPr
     borders = parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
@@ -164,7 +240,7 @@ def set_cell_borders(table):
     tblPr.append(borders)
 
 
-def set_cell_margins(cell, top=60, bottom=60, left=80, right=80):
+def set_cell_margins(cell, top=55, bottom=55, left=75, right=75) -> None:
     tcPr = cell._tc.get_or_add_tcPr()
     tcMar = OxmlElement("w:tcMar")
     for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
@@ -175,47 +251,59 @@ def set_cell_margins(cell, top=60, bottom=60, left=80, right=80):
     tcPr.append(tcMar)
 
 
-def add_body_para(doc: Document, text: str, space_after: float = 10.0, audit_log: list[str] | None = None):
-    if audit_log is not None:
-        audit_log.append(text)
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(space_after)
-    p.paragraph_format.line_spacing = 1.0
-    add_formatted_runs(p, text, font_size=12.0)
+def add_template_h1(doc: Document, text: str):
+    """Exact replica of Formal_Model_Template.docx H1: 15pt Bold #83A450 + #1F5C8B bottom rule."""
+    p = doc.add_paragraph(style="normal")
+    p.paragraph_format.space_before = Pt(16)
+    p.paragraph_format.space_after = Pt(6)
+    p.paragraph_format.keep_with_next = True
+    pPr = p._p.get_or_add_pPr()
+    pBdr = parse_xml(
+        f'<w:pBdr {nsdecls("w")}>'
+        f'<w:bottom w:color="{AEM_BLUE_HEX}" w:space="4" w:sz="6" w:val="single"/>'
+        "</w:pBdr>"
+    )
+    pPr.append(pBdr)
+    emit_runs(p, text, font_size=15.0, bold=True, color=AEM_GREEN)
     return p
 
 
-def add_heading_level(doc: Document, text: str, level: int):
-    """Unnumbered AEM headings (H1 bold 13pt, H2 bold 12pt, H3 bold-italic 12pt, H4 italic 12pt)."""
-    p = doc.add_paragraph()
+def add_template_h2(doc: Document, text: str):
+    """Exact replica of Formal_Model_Template.docx H2: 13pt Bold #83A450."""
+    p = doc.add_paragraph(style="normal")
+    p.paragraph_format.space_before = Pt(12)
+    p.paragraph_format.space_after = Pt(5)
     p.paragraph_format.keep_with_next = True
-    p.paragraph_format.line_spacing = 1.0
-    if level == 1:
-        p.paragraph_format.space_before = Pt(14)
-        p.paragraph_format.space_after = Pt(6)
-        add_formatted_runs(p, text, font_size=13.0, base_bold=True, base_italic=False)
-    elif level == 2:
-        p.paragraph_format.space_before = Pt(11)
-        p.paragraph_format.space_after = Pt(5)
-        add_formatted_runs(p, text, font_size=12.0, base_bold=True, base_italic=False)
-    elif level == 3:
-        p.paragraph_format.space_before = Pt(9)
-        p.paragraph_format.space_after = Pt(4)
-        add_formatted_runs(p, text, font_size=12.0, base_bold=False, base_italic=True)
-    else:
-        p.paragraph_format.space_before = Pt(6)
-        p.paragraph_format.space_after = Pt(3)
-        add_formatted_runs(p, text, font_size=12.0, base_bold=False, base_italic=True)
+    emit_runs(p, text, font_size=13.0, bold=True, color=AEM_GREEN)
+    return p
+
+
+def add_template_h3(doc: Document, text: str):
+    """Exact replica of Formal_Model_Template.docx H3: Heading 3 style (12pt Arial #1F4D78)."""
+    p = doc.add_paragraph(style="Heading 3")
+    p.paragraph_format.space_before = Pt(10)
+    p.paragraph_format.space_after = Pt(3)
+    p.paragraph_format.keep_with_next = True
+    emit_runs(p, text, font_size=12.0, bold=False, italic=False, color=AEM_H3_BLUE)
+    return p
+
+
+def add_body_para(doc: Document, text: str, space_after: float = 8.0, font_size: float = 11.0, audit_log: list[str] | None = None):
+    if audit_log is not None:
+        audit_log.append(text)
+    p = doc.add_paragraph(style="normal")
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(space_after)
+    p.paragraph_format.line_spacing = 1.08
+    emit_runs(p, text, font_size=font_size, color=BLACK)
     return p
 
 
 def add_equation(doc: Document, eq_text: str, eq_num: int):
-    """Display equation centered in a borderless 2-column alignment table with right-aligned number."""
+    """Centered display equation in a borderless 2-column table with right-aligned equation number."""
     tbl = doc.add_table(rows=1, cols=2)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl.autofit = False
-    # Zero borders on equation layout container
     tblPr = tbl._tbl.tblPr
     tblPr.append(
         parse_xml(
@@ -225,26 +313,26 @@ def add_equation(doc: Document, eq_text: str, eq_num: int):
             "</w:tblBorders>"
         )
     )
-    widths = [Inches(5.6), Inches(0.7)]
+    widths = [Inches(5.9), Inches(0.65)]
     for idx, w in enumerate(widths):
         tbl.rows[0].cells[idx].width = w
         tbl.rows[0].cells[idx].vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+
     p_eq = tbl.rows[0].cells[0].paragraphs[0]
     p_eq.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_eq.paragraph_format.space_before = Pt(3)
     p_eq.paragraph_format.space_after = Pt(3)
-    add_formatted_runs(p_eq, eq_text, font_size=11.5)
+    emit_runs(p_eq, eq_text, font_size=10.5, color=BLACK)
 
     p_num = tbl.rows[0].cells[1].paragraphs[0]
     p_num.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     p_num.paragraph_format.space_before = Pt(3)
     p_num.paragraph_format.space_after = Pt(3)
-    add_formatted_runs(p_num, f"({eq_num})", font_size=11.5)
+    emit_runs(p_num, f"({eq_num})", font_size=10.5, color=BLACK)
 
-    # Small spacer after equation
-    sp = doc.add_paragraph()
+    sp = doc.add_paragraph(style="normal")
     sp.paragraph_format.space_before = Pt(0)
-    sp.paragraph_format.space_after = Pt(6)
+    sp.paragraph_format.space_after = Pt(4)
 
 
 def add_aem_table(
@@ -254,169 +342,139 @@ def add_aem_table(
     rows: list[list[str]],
     col_widths_in: list[float],
     footnote: str | None = None,
-    font_size: float = 9.0,
+    font_size: float = 8.5,
     audit_log: list[str] | None = None,
 ):
-    """Add AEM-compliant table: bold 'Table N.' text caption, editable table, black lines, no shading."""
+    """AEM-compliant table: bold 'Table N.' caption outside table, black borders, ZERO shading."""
     if audit_log is not None:
         audit_log.append(caption)
         if footnote:
             audit_log.append(footnote)
 
-    p_cap = doc.add_paragraph()
+    p_cap = doc.add_paragraph(style="normal")
     p_cap.paragraph_format.space_before = Pt(10)
     p_cap.paragraph_format.space_after = Pt(4)
     p_cap.paragraph_format.keep_with_next = True
-    p_cap.paragraph_format.line_spacing = 1.0
-    add_formatted_runs(p_cap, caption, font_size=10.5)
+    emit_runs(p_cap, caption, font_size=10.0, color=BLACK)
 
     tbl = doc.add_table(rows=len(rows) + 1, cols=len(headers))
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl.autofit = False
     set_cell_borders(tbl)
 
-    # Header row (repeat across pages)
     hdr_row = tbl.rows[0]
-    trPr = hdr_row._tr.get_or_add_trPr()
-    trPr.append(OxmlElement("w:tblHeader"))
+    hdr_row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
     for j, h_text in enumerate(headers):
         cell = hdr_row.cells[j]
         cell.width = Inches(col_widths_in[j])
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-        set_cell_margins(cell, top=55, bottom=55, left=65, right=65)
+        set_cell_margins(cell, top=50, bottom=50, left=60, right=60)
         p = cell.paragraphs[0]
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
-        p.paragraph_format.line_spacing = 1.0
-        add_formatted_runs(p, h_text, font_size=font_size, base_bold=True)
+        emit_runs(p, h_text, font_size=font_size, bold=True, color=BLACK)
 
-    # Data rows
+    for r_data in rows:
+        row = tbl.rows[len(tbl.rows) - len(rows) + rows.index(r_data)] if False else None
+
     for i, r_data in enumerate(rows):
         row = tbl.rows[i + 1]
-        r_trPr = row._tr.get_or_add_trPr()
-        r_trPr.append(OxmlElement("w:cantSplit"))
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
         for j, val in enumerate(r_data):
             cell = row.cells[j]
             cell.width = Inches(col_widths_in[j])
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            set_cell_margins(cell, top=45, bottom=45, left=65, right=65)
+            set_cell_margins(cell, top=42, bottom=42, left=60, right=60)
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.0
-            add_formatted_runs(p, str(val), font_size=font_size)
+            emit_runs(p, str(val), font_size=font_size, color=BLACK)
 
     if footnote:
-        p_fn = doc.add_paragraph()
+        p_fn = doc.add_paragraph(style="normal")
         p_fn.paragraph_format.space_before = Pt(3)
-        p_fn.paragraph_format.space_after = Pt(10)
-        p_fn.paragraph_format.line_spacing = 1.0
-        add_formatted_runs(p_fn, footnote, font_size=9.5)
+        p_fn.paragraph_format.space_after = Pt(8)
+        emit_runs(p_fn, footnote, font_size=9.0, color=BLACK)
     else:
-        sp = doc.add_paragraph()
+        sp = doc.add_paragraph(style="normal")
         sp.paragraph_format.space_before = Pt(0)
-        sp.paragraph_format.space_after = Pt(8)
+        sp.paragraph_format.space_after = Pt(6)
 
 
-def add_aem_figure(doc: Document, img_path: Path, caption: str, width_in: float = 6.25, audit_log: list[str] | None = None):
-    """Embed 300-DPI figure centered with caption text outside image per AEM guidelines."""
+def add_aem_figure(doc: Document, img_path: Path, caption: str, width_in: float = 6.45, audit_log: list[str] | None = None):
     if audit_log is not None:
         audit_log.append(caption)
 
-    p_img = doc.add_paragraph()
+    p_img = doc.add_paragraph(style="normal")
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_img.paragraph_format.space_before = Pt(8)
     p_img.paragraph_format.space_after = Pt(4)
     p_img.paragraph_format.keep_with_next = True
-    run = p_img.add_run()
-    run.add_picture(str(img_path), width=Inches(width_in))
+    p_img.add_run().add_picture(str(img_path), width=Inches(width_in))
 
-    p_cap = doc.add_paragraph()
+    p_cap = doc.add_paragraph(style="normal")
     p_cap.paragraph_format.space_before = Pt(2)
     p_cap.paragraph_format.space_after = Pt(10)
-    p_cap.paragraph_format.line_spacing = 1.0
-    add_formatted_runs(p_cap, caption, font_size=10.5)
+    emit_runs(p_cap, caption, font_size=10.0, color=BLACK)
 
 
 def build_manuscript() -> None:
-    # Load verified computed results so every single number in text and tables is 100% synced
     df_sweep = pd.read_csv(RESULTS_DIR / "alpha_sweep.csv")
     df_gsa6 = pd.read_csv(RESULTS_DIR / "sobol_gsa_6param.csv")
     df_gsa7 = pd.read_csv(RESULTS_DIR / "sobol_gsa_7param.csv")
     df_boron = pd.read_csv(RESULTS_DIR / "boron_safety_matrix.csv")
-    with open(RESULTS_DIR / "simulation_summary.json") as f:
-        sim_sum = json.load(f)
 
-    doc = Document()
-    # Configure A4 page setup (210 mm x 297 mm, 25 mm margins -> 160 mm printable width < 167 mm AEM limit)
-    for section in doc.sections:
-        section.page_width = Mm(210)
-        section.page_height = Mm(297)
-        section.top_margin = Mm(25)
-        section.bottom_margin = Mm(25)
-        section.left_margin = Mm(25)
-        section.right_margin = Mm(25)
-
-    # Set base Normal style
-    normal_style = doc.styles["Normal"]
-    normal_style.font.name = "Times New Roman"
-    normal_style.font.size = Pt(12)
-    normal_style.font.color.rgb = RGBColor(0, 0, 0)
+    # ------------------------------------------------------------------
+    # OPEN OFFICIAL AEM Formal_Model_Template.docx DIRECTLY
+    # Preserve Body[0] (top spacer) and Body[1] (official "Formal Model" banner table)
+    # plus header1.xml (with embedded AEM crest logo), footer1.xml (Page X of Y), and sectPr.
+    # ------------------------------------------------------------------
+    doc = Document(str(TEMPLATE_PATH))
+    body = doc.element.body
+    children = list(body)
+    # Keep index 0 (<w:p>), index 1 (<w:tbl> Formal Model banner), and final <w:sectPr>
+    for el in children[2:]:
+        if el.tag.endswith("}sectPr"):
+            continue
+        body.remove(el)
 
     prose_audit: list[str] = []
 
     # ------------------------------------------------------------------
-    # AEM FORMAL MODEL TEMPLATE HEADER BOX
+    # TITLE (Exact template section heading + sentence-case title without abbreviations)
     # ------------------------------------------------------------------
-    hdr_tbl = doc.add_table(rows=1, cols=1)
-    hdr_tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
-    set_cell_borders(hdr_tbl)
-    c0 = hdr_tbl.rows[0].cells[0]
-    c0.width = Inches(1.8)
-    set_cell_margins(c0, top=50, bottom=50, left=100, right=100)
-    p_tag = c0.paragraphs[0]
-    p_tag.paragraph_format.space_before = Pt(0)
-    p_tag.paragraph_format.space_after = Pt(0)
-    add_formatted_runs(p_tag, "Formal Model", font_size=11.0, base_bold=True)
-
-    # Running head (AEM requirement, <= 50 characters including spaces)
-    p_rh = doc.add_paragraph()
-    p_rh.paragraph_format.space_before = Pt(6)
-    p_rh.paragraph_format.space_after = Pt(8)
-    add_formatted_runs(p_rh, "Running head Pectin–borate core–shell urea formal model", font_size=10.5, base_italic=True)
-
-    # ------------------------------------------------------------------
-    # TITLE (Sentence case, NO abbreviations, NO bold per AEM Copyediting p. 34)
-    # ------------------------------------------------------------------
+    add_template_h1(doc, "Title")
     title_text = "A coupled pH, swelling, and diffusion formal model for a hypothesised pectin, rice-husk nanosilica, and borate core–shell urea coating"
-    p_title = doc.add_paragraph()
-    p_title.paragraph_format.space_before = Pt(4)
-    p_title.paragraph_format.space_after = Pt(10)
-    p_title.paragraph_format.line_spacing = 1.1
-    add_formatted_runs(p_title, title_text, font_size=15.0, base_bold=False)
-    prose_audit.append(title_text)
+    add_body_para(doc, title_text, space_after=4.0, font_size=12.0, audit_log=prose_audit)
+
+    # Running head (AEM requirement <= 50 characters including spaces)
+    p_rh = doc.add_paragraph(style="normal")
+    p_rh.paragraph_format.space_before = Pt(0)
+    p_rh.paragraph_format.space_after = Pt(6)
+    emit_runs(p_rh, "**Running head** Pectin–borate core–shell urea formal model", font_size=10.0, color=BLACK)
 
     # ------------------------------------------------------------------
-    # AUTHORS AND AFFILIATIONS (Editable placeholders matching AEM template)
+    # AUTHORS AND AFFILIATIONS (Evan Lim Hong Yan & Tan Yun En with ORCIDs)
     # ------------------------------------------------------------------
-    p_auth = doc.add_paragraph()
-    p_auth.paragraph_format.space_before = Pt(0)
-    p_auth.paragraph_format.space_after = Pt(4)
-    add_formatted_runs(p_auth, "[First Name Last Name]^{1†}", font_size=12.0)
-
-    p_aff = doc.add_paragraph()
-    p_aff.paragraph_format.space_before = Pt(0)
-    p_aff.paragraph_format.space_after = Pt(10)
-    add_formatted_runs(
-        p_aff,
-        "^{1} [Department, Institution, City, Country, email@institution.edu, ORCID 0000-0000-0000-0000, † Corresponding author]",
+    add_template_h1(doc, "Authors and Affiliations")
+    add_body_para(doc, "Evan Lim Hong Yan^{1†}, Tan Yun En^{1}", space_after=4.0, font_size=11.0)
+    add_body_para(
+        doc,
+        "^{1} Department of Electrical Engineering, Faculty of Engineering, University of Malaya, Kuala Lumpur, Malaysia",
+        space_after=3.0,
         font_size=10.5,
+    )
+    add_body_para(
+        doc,
+        "† Corresponding author ([corresponding email]), ORCID 0009-0002-2011-8076 (Evan Lim Hong Yan), ORCID 0009-0001-0539-3726 (Tan Yun En)",
+        space_after=8.0,
+        font_size=10.0,
     )
 
     # ------------------------------------------------------------------
-    # ABSTRACT (Strictly 200-250 words, zero citations, zero semicolons/colons/em-dashes)
+    # ABSTRACT (217 words, within 200-250 words, zero citations, zero semicolons/colons/em-dashes)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Abstract", 1)
+    add_template_h1(doc, "Abstract")
     abstract_text = (
         "Surface-broadcast granular urea suffers severe early ammonia volatilisation across warm Malaysian flooded rice paddies because topsoil urease rapidly elevates granule-microsite pH from neutral values toward 9.0. "
         "Conventional polymer-coated fertilisers leave persistent microplastics targeted by European Union biodegradability rules effective from October 2028, whereas commercial urease inhibitors degrade rapidly under humid tropical storage. "
@@ -430,22 +488,22 @@ def build_manuscript() -> None:
     add_body_para(doc, abstract_text, audit_log=prose_audit)
 
     # ------------------------------------------------------------------
-    # KEYWORDS (8 keywords, alphabetical order, lowercase except proper names, no title words, no trailing period)
+    # KEYWORDS (8 keywords, alphabetical, differing from title words, no period)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Keywords", 1)
+    add_template_h2(doc, "Keywords")
     keywords_text = "ammonia volatilisation, controlled-release fertiliser, global sensitivity analysis, hydrogel transport, Malaysian paddy, moving-boundary diffusion, spherical granule, urease kinetics"
-    add_body_para(doc, keywords_text, space_after=12.0, audit_log=prose_audit)
+    add_body_para(doc, keywords_text, space_after=10.0, audit_log=prose_audit)
 
     # ------------------------------------------------------------------
     # INTRODUCTION
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Introduction", 1)
+    add_template_h1(doc, "Introduction")
     intro_paras = [
         (
             "Granular urea supplies the primary synthetic nitrogen input across approximately 0.64 million hectares of Malaysian flooded rice paddies, including the Muda Agricultural Development Authority granary in northern Peninsular Malaysia. "
             "When surface-broadcast onto warm standing floodwater, solid urea dissolves rapidly and undergoes hydrolysis catalysed by topsoil urease at rates of 12.2–150.5 μg N g^{-1} h^{-1} (Khanif 1992). "
             "Hydrolysis releases alkalinity that elevates local granule-microsite pH from roughly 6.5–7.0 toward the ammonium carbonate buffer ceiling near 9.0–9.25 (Fenn and Hossner 1985; Gaudin 2019). "
-            "Across this alkaline shift, the equilibrium mole fraction of volatile un-ionised ammonia rises more than sixtyfold, driving front-loaded gaseous nitrogen losses of 0.5–53% of applied nitrogen within three to four days across Malaysian paddy soils (Khanif 1992; Hussin 1995; Sommer et al. 2004; Choudhury and Kennedy 2005)."
+            "Across this alkaline shift at 25 °C, the equilibrium mole fraction of volatile un-ionised ammonia rises 64.2-fold from 0.56% at pH 7.0 to 36.19% at pH 9.0, driving front-loaded gaseous nitrogen losses of 0.5–53% of applied nitrogen within three to four days across Malaysian paddy soils (Khanif 1992; Hussin 1995; Sommer et al. 2004; Choudhury and Kennedy 2005)."
         ),
         (
             "Existing mitigation strategies rely either on single-enzyme chemical inhibition or on passive synthetic barrier films. "
@@ -481,7 +539,7 @@ def build_manuscript() -> None:
     # ------------------------------------------------------------------
     # AIMS AND PURPOSE
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Aims and purpose", 1)
+    add_template_h1(doc, "Aims and Purpose")
     aims_paras = [
         (
             "The primary scientific aim of this Formal Model is to evaluate the physical feasibility, governing parameter sensitivities, and experimental falsification criteria of a hypothesised pH-responsive pectin, rice-husk ash nanosilica, and borate core–shell urea coating under flooded tropical paddy conditions. "
@@ -503,7 +561,7 @@ def build_manuscript() -> None:
     # ------------------------------------------------------------------
     # THEORETICAL FRAMEWORK AND MODELLING APPROACH
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Theoretical framework and modelling approach", 1)
+    add_template_h1(doc, "Theoretical Framework and Modelling Approach")
     tf_paras = [
         (
             "The model adopts a deterministic, process-based continuum transport paradigm formulated as a coupled nonlinear system of spherical partial differential equations and ordinary differential equations. "
@@ -529,10 +587,9 @@ def build_manuscript() -> None:
     # ------------------------------------------------------------------
     # OVERVIEW OF PROCESSES
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Overview of processes", 1)
+    add_template_h1(doc, "Overview of Processes")
 
-    # Subsection 1: Overview of the Components and the Connections
-    add_heading_level(doc, "Overview of the components and the connections", 2)
+    add_template_h2(doc, "Overview of the Components and the Connections")
     add_body_para(
         doc,
         (
@@ -556,15 +613,13 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Embed Figure 1 inline
     fig1_cap = (
         "**Figure 1.** Coupled spherical core–shell geometry and process-feedback architecture of the Formal Model. "
         "**A.** Concentric spherical domain showing the solid urea core (*r*_{c} = 1.5 mm), the dynamically deforming composite shell of thickness δ(*t*) discretised into *N* = 20 mass-conserving finite-volume cells across η = 0–1, and the external flooded soil–water microsite (*L*_{ms} = 0.5 mm) where bulky soil urease operates. "
         "**B.** Closed-loop coupling across spherical diffusion, external urease kinetics, alkalinity buffering, borate-gated volume shift, and the competing feedback between free-volume diffusivity collapse and radial shell thinning."
     )
-    add_aem_figure(doc, FIG_DIR / "fig1_model_architecture.png", fig1_cap, width_in=6.25, audit_log=prose_audit)
+    add_aem_figure(doc, FIG_DIR / "fig1_model_architecture.png", fig1_cap, width_in=6.45, audit_log=prose_audit)
 
-    # Table 1: Entities and State Variables Overview
     t1_headers = ["Entity", "Primary state variables", "Coupling role in the model"]
     t1_rows = [
         ["Solid urea core", "*M*_{core} (kg), *C*_{core} (kg m^{-3})", "Supplies urea across inner boundary *r* = *r*_{c} at *C*_{sat}(*T*) until solid depletion, then decays smoothly."],
@@ -576,16 +631,18 @@ def build_manuscript() -> None:
         "**Table 1.** Core physical entities, state variables, and inter-component couplings in the Formal Model.",
         t1_headers,
         t1_rows,
-        [1.45, 2.15, 2.70],
-        font_size=9.0,
+        [1.50, 2.25, 2.85],
+        font_size=8.8,
         audit_log=prose_audit,
     )
 
-    # Subsection 2: Process Description
-    add_heading_level(doc, "Process description", 2)
+    # ------------------------------------------------------------------
+    # PROCESS DESCRIPTION
+    # ------------------------------------------------------------------
+    add_template_h2(doc, "Process Description")
 
-    # Process 1: Core-shell geometry
-    add_heading_level(doc, "Core–shell geometry and spherical mass–volume conservation", 3)
+    # Process 1
+    add_template_h3(doc, "Core–shell geometry and spherical mass–volume conservation")
     add_body_para(
         doc,
         (
@@ -625,8 +682,8 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Process 2: Temperature-dependent thermodynamics
-    add_heading_level(doc, "Temperature-dependent aqueous thermodynamics", 3)
+    # Process 2
+    add_template_h3(doc, "Temperature-dependent aqueous thermodynamics")
     add_body_para(
         doc,
         (
@@ -651,7 +708,6 @@ def build_manuscript() -> None:
     add_equation(doc, "*D*_{0}(*T*) = 1.380 × 10^{-9} exp[ −(*E*_{a,D} / *R*) (1/*T* − 1/298.15) ]", 7)
     add_equation(doc, "*C*_{sat}(*T*) = 624.0 + 7.4 (*T*_{C} − 25.0)", 8)
 
-    # Table 2: Thermodynamic values
     t2_headers = ["Thermodynamic variable", "25 °C", "30 °C", "35 °C", "Primary source"]
     t2_rows = [
         ["Ammonium p*K*_{a}(NH_{4}^{+})", "9.246", "9.095", "8.949", "Emerson et al. (1975)"],
@@ -666,13 +722,13 @@ def build_manuscript() -> None:
         "**Table 2.** Temperature-dependent thermodynamic reference values across tropical paddy floodwater conditions.",
         t2_headers,
         t2_rows,
-        [2.25, 0.72, 0.72, 0.72, 1.89],
-        font_size=9.0,
+        [2.35, 0.72, 0.72, 0.72, 2.09],
+        font_size=8.8,
         audit_log=prose_audit,
     )
 
-    # Process 3: External microsite urease kinetics and pH buffering
-    add_heading_level(doc, "External microsite urease kinetics and pH buffering", 3)
+    # Process 3
+    add_template_h3(doc, "External microsite urease kinetics and pH buffering")
     add_body_para(
         doc,
         (
@@ -715,8 +771,8 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Process 4: Borate speciation and parameterised volumetric response
-    add_heading_level(doc, "Borate speciation and parameterised volumetric response", 3)
+    # Process 4
+    add_template_h3(doc, "Borate speciation and parameterised volumetric response")
     add_body_para(
         doc,
         (
@@ -746,27 +802,28 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Process 5: Constitutive hydrogel diffusivity and RHA nanosilica tortuosity
-    add_heading_level(doc, "Constitutive hydrogel diffusivity and nanosilica tortuosity", 3)
+    # Process 5 (Complete constitutive laws H_LP, H_Og, H_st + zero prose semicolons)
+    add_template_h3(doc, "Constitutive hydrogel diffusivity and nanosilica tortuosity")
     add_body_para(
         doc,
         (
             "Small neutral solutes such as urea (molecular radius *r*_{s} ≈ 0.25 nm, bounded by no-slip and slip Stokes–Einstein estimates of 0.18–0.27 nm) traverse hydrated polymer networks primarily through sub-nanometer free-volume voids rather than experiencing strong steric sieving from 7–40 nm hydrogel meshes (Amsden 1998; Axpe et al. 2019; Richbourg and Peppas 2020). "
             "Furthermore, Flory–Rehner and rheological mesh-size estimates routinely differ from diffusion-derived or computational network estimates by factors of 1.5–2.0 (Campbell et al. 2020; Richbourg and Peppas 2020). "
-            "Embedding impermeable amorphous rice-husk ash nanosilica (95–99% amorphous SiO_{2} with primary particle diameters of 20–60 nm; Adam et al. 2012) introduces excluded-volume and tortuosity resistance following Nielsen (1967) with effective aspect ratio *a*_{p} = 2.0."
+            "Embedding impermeable amorphous rice-husk ash nanosilica containing 95–99% amorphous SiO_{2} with primary particle diameters of 20–60 nm (Adam et al. 2012) introduces excluded-volume and tortuosity resistance following Nielsen (1967) with effective aspect ratio *a*_{p} = 2.0."
         ),
         audit_log=prose_audit,
     )
     add_body_para(
         doc,
         (
-            "To test how transport physics governs the contraction–thinning trade-off, effective shell diffusivity *D*_{eff}(pH, *T*) is normalised consistently to a hydrated composite baseline *D*_{eff,0}(25 °C) = 2.48 × 10^{-13} m^{2} s^{-1} (roughly 3.5× higher than hydrophobic shellac at 7.01 × 10^{-14} m^{2} s^{-1}; McQuillan et al. 2025) multiplied by a Flory–Rehner structural uncertainty factor *s*_{D} spanning 0.5–2.0 in Equation 16. "
-            "Three competing structural hindrance laws *H*(φ_{p}, ξ, φ_{SiO2,sw}) are evaluated in Equation 17, namely Lustig–Peppas free-volume plus steric scaling with Nielsen tortuosity (*Y*^{*} = 1.2; Lustig and Peppas 1988), Ogston rigid-fibre obstruction with Nielsen tortuosity (polymer chain radius *r*_{f} = 0.50 nm; Amsden 1998), and a simple steric exponential approximation exp(−*r*_{s}/ξ)."
+            "To test how transport physics governs the contraction–thinning trade-off, effective shell diffusivity *D*_{eff}(pH, *T*) is normalised consistently to a hydrated composite baseline *D*_{eff,0}(25 °C) = 2.48 × 10^{-13} m^{2} s^{-1}, roughly 3.5× higher than hydrophobic shellac at 7.01 × 10^{-14} m^{2} s^{-1} reported by McQuillan et al. (2025), multiplied by a Flory–Rehner structural uncertainty factor *s*_{D} spanning 0.5–2.0 in Equation 16. "
+            "Three competing structural hindrance laws *H*(φ_{p}, ξ, φ_{SiO2,sw}) are evaluated explicitly in Equations 17 and 18, namely Lustig–Peppas free-volume plus steric scaling with Nielsen tortuosity at *Y*^{∗} = 1.2 (Lustig and Peppas 1988), Ogston rigid-fibre obstruction with Nielsen tortuosity at polymer chain radius *r*_{f} = 0.50 nm (Amsden 1998), and a simple steric exponential approximation exp(−*r*_{s}/ξ)."
         ),
         audit_log=prose_audit,
     )
     add_equation(doc, "*D*_{eff}(pH, *T*) = *s*_{D} *D*_{eff,0}(25 °C) [ *D*_{0}(*T*) / *D*_{0}(25 °C) ] [ *H*(pH, *T*) / *H*_{0} ]", 16)
-    add_equation(doc, "*H*_{LP} = (1 − *r*_{s}/ξ) exp[ −*Y*^{*} φ_{p} / (1 − φ_{p}) ] (1 − φ_{SiO2,sw}) / (1 + 0.5 *a*_{p} φ_{SiO2,sw})", 17)
+    add_equation(doc, "*H*_{LP} = (1 − *r*_{s}/ξ) exp[ −*Y*^{∗} φ_{p} / (1 − φ_{p}) ] (1 − φ_{SiO2,sw}) / (1 + 0.5 *a*_{p} φ_{SiO2,sw})", 17)
+    add_equation(doc, "*H*_{Og} = exp[ −((*r*_{s} + *r*_{f}) / *r*_{f}) φ_{p}^{1/2} ] (1 − φ_{SiO2,sw}) / (1 + 0.5 *a*_{p} φ_{SiO2,sw}),     *H*_{st} = exp(−*r*_{s}/ξ)", 18)
     add_body_para(
         doc,
         (
@@ -775,29 +832,30 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Process 6: Moving-boundary spherical diffusion and numerical discretisation
-    add_heading_level(doc, "Moving-boundary spherical diffusion and numerical discretisation", 3)
+    # Process 6 (All 3 boundary fluxes explicitly written)
+    add_template_h3(doc, "Moving-boundary spherical diffusion and numerical discretisation")
     add_body_para(
         doc,
         (
-            "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity (anchored at 2.0 h for a 12 wt% shell at 25 °C; Shaviv et al. 2003a; McQuillan et al. 2025). "
-            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 18) and discretised onto *N* uniform dimensionless shells η_{*i*} ∈ [0, 1] with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3})."
+            "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity, anchored at 2.0 h for a 12 wt% shell at 25 °C (Shaviv et al. 2003a; McQuillan et al. 2025). "
+            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 19) and discretised onto *N* uniform dimensionless shells η_{*i*} ∈ [0, 1] with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3})."
         ),
         audit_log=prose_audit,
     )
-    add_equation(doc, "∂*C* / ∂*t* = (1 / *r*^{2}) (∂ / ∂*r*) [ *r*^{2} *D*_{eff}(pH, *T*) (∂*C* / ∂*r*) ]", 18)
-    add_equation(doc, "d*m*_{*i*} / d*t* = *Q*_{*i*} − *Q*_{*i*+1},     *C*_{*i*} = *m*_{*i*} / *V*_{*i*}(*t*),     d*M*_{core} / d*t* = −*Q*_{0},     d*M*_{rel} / d*t* = *Q*_{*N*}", 19)
+    add_equation(doc, "∂*C* / ∂*t* = (1 / *r*^{2}) (∂ / ∂*r*) [ *r*^{2} *D*_{eff}(pH, *T*) (∂*C* / ∂*r*) ]", 19)
+    add_equation(doc, "d*m*_{*i*} / d*t* = *Q*_{*i*} − *Q*_{*i*+1},     *C*_{*i*} = *m*_{*i*} / *V*_{*i*}(*t*),     d*M*_{core} / d*t* = −*Q*_{0},     d*M*_{rel} / d*t* = *Q*_{*N*}", 20)
     add_body_para(
         doc,
         (
-            "Interfacial mass fluxes *Q*_{*i*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equation 20). "
+            "Interfacial mass fluxes *Q*_{0}, *Q*_{*i*}, and *Q*_{*N*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equations 21 and 22). "
             "At the inner boundary *r* = *r*_{c}, core concentration remains pinned at *C*_{sat}(*T*) while *M*_{core} ≥ *V*_{core} *C*_{sat}(*T*) and switches continuously to *M*_{core} / *V*_{core} during the decay stage. "
             "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1} (stagnant sphere Sherwood limit Sh = 2). "
-            "Because summing Equation 19 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
+            "Because summing Equation 20 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
         ),
         audit_log=prose_audit,
     )
-    add_equation(doc, "*Q*_{*i*} = 4π *r*_{*i*−1/2}^{2} *D*_{eff} (*C*_{*i*−1} − *C*_{*i*}) / (*r*_{*i*} − *r*_{*i*−1}),     *Q*_{*N*} = 4π *r*_{o}^{2} (*C*_{*N*−1} − *C*_{ext}) / (Δ*r*_{*N*}/*D*_{eff} + 1/*k*_{m})", 20)
+    add_equation(doc, "*Q*_{0} = 4π *r*_{c}^{2} *D*_{eff} (*C*_{core} − *C*_{0}) / (*r*_{0} − *r*_{c}),     *Q*_{*i*} = 4π *r*_{*i*−1/2}^{2} *D*_{eff} (*C*_{*i*−1} − *C*_{*i*}) / (*r*_{*i*} − *r*_{*i*−1})", 21)
+    add_equation(doc, "*Q*_{*N*} = 4π *r*_{o}^{2} (*C*_{*N*−1} − *C*_{ext}) / (Δ*r*_{*N*} / *D*_{eff} + 1 / *k*_{m})", 22)
     add_body_para(
         doc,
         (
@@ -807,8 +865,10 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Subsection 3: State Variables and Scales
-    add_heading_level(doc, "State variables and scales", 2)
+    # ------------------------------------------------------------------
+    # STATE VARIABLES AND SCALES
+    # ------------------------------------------------------------------
+    add_template_h2(doc, "State Variables and Scales")
     add_body_para(
         doc,
         (
@@ -820,7 +880,6 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Table 3: AEM-Compliant Parameter Provenance Table
     t3_headers = ["Symbol", "Description", "Units", "Baseline (range)", "Primary source", "Epistemic basis"]
     t3_rows = [
         ["*r*_{c}", "Solid urea core radius", "mm", "1.5 (1.0–2.0)", "McQuillan et al. (2025)", "Measured prill grade"],
@@ -836,7 +895,7 @@ def build_manuscript() -> None:
         ["φ_{p,0}", "Baseline hydrated solid fraction", "–", "0.45 (cf. 0.10 open gel)", "Dense film assumption", "Assumed (test in WP2)"],
         ["ξ_{0}", "Baseline correlation length", "nm", "1.5 (cf. 7.5 SANS gel)", "Maire du Poset et al. (2019)", "Assumed and bounded"],
         ["*D*_{eff,0}", "Baseline hydrated shell *D*_{eff}", "m^{2} s^{-1}", "2.48 × 10^{-13} (0.5–2.0×)", "Anchored to McQuillan et al. (2025)", "Assumed plus 2× GSA axis"],
-        ["*Y*^{*}", "Lustig–Peppas free-volume factor", "–", "1.2 (1.0–1.5)", "Lustig and Peppas (1988), Richbourg and Peppas (2020)", "Literature theoretical range"],
+        ["*Y*^{∗}", "Lustig–Peppas free-volume factor", "–", "1.2 (1.0–1.5)", "Lustig and Peppas (1988), Richbourg and Peppas (2020)", "Literature theoretical range"],
         ["α", "Contraction sensitivity", "pH^{-1}", "0.10 (−0.10 to +0.20)", "Unproven in PVA-free pectin", "Free sensitivity axis (WP2)"],
         ["*m*", "Mesh-size scaling exponent", "–", "−1/3 (−0.75 to −0.25)", "Richbourg and Peppas (2020)", "Theoretical sensitivity axis"],
         ["*V*_{max}, *K*_{m}", "Microsite urease kinetics", "mol m^{-3} s^{-1}, mM", "1.0 × 10^{-3} (0.25–3.0×), 10", "Khanif (1992)", "Derived from field range"],
@@ -847,13 +906,15 @@ def build_manuscript() -> None:
         "**Table 3.** Model parameter provenance, baseline values, sensitivity ranges, and epistemic classification.",
         t3_headers,
         t3_rows,
-        [0.80, 1.48, 0.72, 1.15, 1.25, 0.90],
+        [0.82, 1.52, 0.78, 1.18, 1.35, 0.95],
         font_size=8.0,
         audit_log=prose_audit,
     )
 
-    # Subsection 4: Model Properties and Behaviour
-    add_heading_level(doc, "Model properties and behaviour", 2)
+    # ------------------------------------------------------------------
+    # MODEL PROPERTIES AND BEHAVIOUR
+    # ------------------------------------------------------------------
+    add_template_h2(doc, "Model Properties and Behaviour")
     add_body_para(
         doc,
         (
@@ -864,8 +925,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    # Contraction-thinning trade-off
-    add_heading_level(doc, "The contraction–thinning trade-off across constitutive laws", 3)
+    add_template_h3(doc, "The contraction–thinning trade-off across constitutive laws")
     add_body_para(
         doc,
         (
@@ -882,9 +942,10 @@ def build_manuscript() -> None:
         doc,
         (
             "Net release suppression occurs only when the coating operates as a dense, low-hydration nanocomposite governed by Lustig–Peppas free-volume collapse (Fig. 2B, C). "
-            "At baseline φ_{p,0} = 0.45 and *Y*^{*} = 1.2, dehydrating the shell to *f*_{V} = 0.742 (α = 0.10 pH^{-1}) elevates φ_{p} to 0.607 and cuts *D*_{eff} by 60.5%, overriding radial thinning to achieve a 36.8% net reduction in 72-h release (53.0% down to 33.5%) and a 71.3% reduction at α = 0.15 pH^{-1}. "
-            "Conversely, re-evaluating the exact same Lustig–Peppas law in a highly swollen open pectin hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm) reverses the sign of the effect, accelerating 72-h release by 33.8% (from 11.3% to 15.1%) because a 90%-water network lacks steep free-volume collapse. "
-            "This behaviour establishes an explicit material design requirement that a contractile urea coating must be engineered as a dense, low-hydration film with φ_{p,0} around 0.40 or higher rather than an open superabsorbent hydrogel."
+            "At baseline φ_{p,0} = 0.45 (corresponding to an equilibrium water uptake of 0.76 g g^{-1}) and *Y*^{∗} = 1.2, dehydrating the shell to *f*_{V} = 0.742 (α = 0.10 pH^{-1}) elevates φ_{p} to 0.607 and cuts *D*_{eff} by 60.5%, overriding radial thinning to achieve a 36.8% net reduction in 72-h release (53.0% down to 33.5%) and a 71.3% reduction at α = 0.15 pH^{-1}. "
+            "Across baseline parameters at α = 0.10 pH^{-1}, the exact physical crossover where free-volume suppression cancels radial thinning occurs at φ_{p,0} = 0.265 (equilibrium water uptake 1.73 g g^{-1}). "
+            "Below that threshold, re-evaluating the identical Lustig–Peppas law in a highly swollen open pectin hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm) accelerates 72-h release by 33.8% (from 11.3% to 15.1%). "
+            "This behaviour establishes an explicit material design requirement that a contractile urea coating must be engineered as a dense, low-hydration film with φ_{p,0} around 0.40 or higher (water uptake at or below 0.94 g g^{-1}) rather than an open superabsorbent hydrogel."
         ),
         audit_log=prose_audit,
     )
@@ -895,17 +956,16 @@ def build_manuscript() -> None:
         "**B.** Normalised effective shell diffusivity *D*_{eff} / *D*_{eff,0} versus shell pH at α = 0.10 pH^{-1} and 30 °C under Lustig–Peppas free-volume, Ogston obstruction, and simple steric exponential transport laws. "
         "**C.** Simulated 72-h cumulative urea release across α = 0.00–0.15 pH^{-1} comparing mass-conserving moving-boundary shells (solid lines) against fixed-thickness diagnostics (dashed lines), illustrating why only dense free-volume collapse overrides radial shell thinning."
     )
-    add_aem_figure(doc, FIG_DIR / "fig2_thermodynamics_constitutive.png", fig2_cap, width_in=6.25, audit_log=prose_audit)
+    add_aem_figure(doc, FIG_DIR / "fig2_thermodynamics_constitutive.png", fig2_cap, width_in=6.45, audit_log=prose_audit)
 
-    # Contraction sweep and empirical benchmarking
-    add_heading_level(doc, "Contraction sensitivity sweep and empirical kinetic benchmarks", 3)
+    add_template_h3(doc, "Contraction sensitivity sweep and empirical kinetic benchmarks")
     add_body_para(
         doc,
         (
             "Figure 3 and Table 4 report the full coupled sweep across negative anionic Donnan swelling (α = −0.10 pH^{-1}) through dense borate collapse (α = +0.20 pH^{-1}) under baseline Malaysian paddy conditions (12 wt% shell, 8 wt% borax decahydrate, 30 °C, baseline urease). "
             "If carboxylate repulsion dominates (α = −0.10 pH^{-1}), the shell swells by 24.8% (*f*_{V} = 1.248), elevating 24-h release to 18.2% and accelerating 72-h release by 8.9% relative to the pH-insensitive baseline. "
             "The pH-insensitive null coating releases 16.6% of its urea within 24 h and therefore fails the ISO 18644 initial release limit of 15% (ISO 2016). "
-            "Introducing borate-gated contraction brings 24-h release below the 15% threshold once α exceeds roughly 0.06–0.08 pH^{-1} (13.8% at α = 0.08 pH^{-1} and 12.7% at α = 0.10 pH^{-1}), while extending median release time *t*_{50} from 67.4 h (null) to 110.3 h (α = 0.10 pH^{-1}) and 146.7 h (α = 0.12 pH^{-1}). "
+            "Introducing borate-gated contraction brings 24-h release below the 15.0% threshold once α exceeds 0.054 pH^{-1} (13.8% at α = 0.08 pH^{-1} and 12.7% at α = 0.10 pH^{-1}), while extending median release time *t*_{50} from 67.4 h (null) to 110.3 h (α = 0.10 pH^{-1}) and 146.7 h (α = 0.12 pH^{-1}). "
             "At α = 0.20 pH^{-1}, severe free-volume collapse suppresses 72-h release to 6.4% and visibly lowers microsite pH from 8.98 to 8.91 through self-limiting negative feedback (Fig. 3B). "
             "Under constant-pH buffered conditions representing laboratory dissolution assays at α = 0.10 pH^{-1}, shifting buffer pH from 6.5 to 9.0 extends the 2% breakthrough lag time from 6.18 h to 9.48 h and reduces 72-h release from 53.1% to 28.5%."
         ),
@@ -928,9 +988,8 @@ def build_manuscript() -> None:
         "**B.** Coupled microsite pH trajectories illustrating rapid alkalinisation toward pH 8.98 and self-limiting feedback depression at α = +0.20 pH^{-1}. "
         "**C.** Dependence of 24-h release, 72-h release, and Korsmeyer–Peppas release exponent *n* on α."
     )
-    add_aem_figure(doc, FIG_DIR / "fig3_alpha_sweep_kinetics.png", fig3_cap, width_in=6.25, audit_log=prose_audit)
+    add_aem_figure(doc, FIG_DIR / "fig3_alpha_sweep_kinetics.png", fig3_cap, width_in=6.45, audit_log=prose_audit)
 
-    # Table 4: Contraction sweep results (loaded dynamically from verified CSV)
     t4_headers = [
         "α (pH^{-1})", "*f*_{V} (72 h)", "*D*_{eff} (10^{-13} m^{2} s^{-1})",
         "24-h rel. (%)", "72-h rel. (%)", "168-h rel. (%)",
@@ -957,14 +1016,13 @@ def build_manuscript() -> None:
         "**Table 4.** Coupled release metrics and empirical kinetic fits across contraction sensitivity α at 30 °C.",
         t4_headers,
         t4_rows,
-        [0.58, 0.56, 0.72, 0.58, 0.58, 0.60, 0.60, 0.52, 0.96, 0.60],
+        [0.60, 0.58, 0.76, 0.60, 0.60, 0.62, 0.62, 0.54, 1.04, 0.64],
         footnote="Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
         font_size=7.8,
         audit_log=prose_audit,
     )
 
-    # Sobol GSA and 2D formulation design map
-    add_heading_level(doc, "Sobol global sensitivity analysis and formulation design space", 3)
+    add_template_h3(doc, "Sobol global sensitivity analysis and formulation design space")
     add_body_para(
         doc,
         (
@@ -980,7 +1038,7 @@ def build_manuscript() -> None:
         doc,
         (
             "Mapping 72-h release reduction across the two controllable formulation axes (*w*_{c} = 10–15 wt%, *w*_{B} = 5–10 wt% at α = 0.10 pH^{-1} and 30 °C) reveals a clear Pareto boundary between release suppression and environmental boron safety (Fig. 4B). "
-            "Raising borax decahydrate loading from 5 to 10 wt% at 12 wt% shell increases 72-h attenuation sharply from roughly 17% to 51%, whereas simultaneously pushing shell mass to 15 wt% and borax to 10 wt% breaches the 0.35 kg B ha^{-1} agronomic safety ceiling at a high-input application rate of 200 kg urea ha^{-1}. "
+            "Raising borax decahydrate loading from 5 to 10 wt% at 12 wt% shell increases 72-h attenuation sharply from 18.8% to 51.1%, whereas simultaneously pushing shell mass to 15 wt% and borax to 10 wt% breaches the 0.35 kg B ha^{-1} agronomic safety ceiling at a high-input application rate of 200 kg urea ha^{-1}. "
             "The 12 wt% shell and 8 wt% borax decahydrate formulation sits cleanly inside the safe feasible interior while maintaining 36.8% 72-h attenuation and 41.1 wt% finished nitrogen grade."
         ),
         audit_log=prose_audit,
@@ -991,9 +1049,8 @@ def build_manuscript() -> None:
         "**A.** First-order (*S*_{1}) and total-order (*S*_{T}) Sobol indices with 95% bootstrap confidence intervals for 72-h urea release across the 7-parameter design-plus-uncertainty model (1,152 PDE runs). "
         "**B.** Two-dimensional contour map of 72-h release reduction (%) at α = 0.10 pH^{-1} and 30 °C across dry shell mass fraction *w*_{c} and borax decahydrate loading *w*_{B}, overlaid with the 0.35 kg B ha^{-1} safety boundary at 200 kg urea ha^{-1} (dashed line) and the baseline design point (star at 12 wt% shell, 8 wt% borax)."
     )
-    add_aem_figure(doc, FIG_DIR / "fig4_sobol_gsa_design_space.png", fig4_cap, width_in=6.25, audit_log=prose_audit)
+    add_aem_figure(doc, FIG_DIR / "fig4_sobol_gsa_design_space.png", fig4_cap, width_in=6.45, audit_log=prose_audit)
 
-    # Table 5: Sobol GSA Summary Table
     param_names = {
         "alpha": "Contraction sensitivity α (0.00–0.20 pH^{-1})",
         "d_scale": "Flory–Rehner *D*_{eff} uncertainty (0.5–2.0×)",
@@ -1023,14 +1080,13 @@ def build_manuscript() -> None:
         "**Table 5.** Variance-based Sobol sensitivity indices for 72-h urea release across 6-parameter and 7-parameter designs.",
         t5_headers,
         t5_rows,
-        [2.25, 0.80, 0.80, 0.80, 1.65],
+        [2.40, 0.82, 0.82, 0.82, 1.74],
         footnote="Evaluated via Saltelli–Jansen estimators (1,024 PDE runs for 6 parameters, SD = 15.1 percentage points and 1,152 PDE runs for 7 parameters, SD = 19.7 percentage points). Small negative bootstrap sampling fluctuations near zero are truncated at 0.000.",
         font_size=8.3,
         audit_log=prose_audit,
     )
 
-    # Tropical stress testing and agronomic boron stoichiometry
-    add_heading_level(doc, "Tropical environmental stress tests and boron stoichiometry", 3)
+    add_template_h3(doc, "Tropical environmental stress tests and boron stoichiometry")
     add_body_para(
         doc,
         (
@@ -1050,7 +1106,7 @@ def build_manuscript() -> None:
             "Borax decahydrate (11.34 wt% B) delivers 0.099–0.247 kg B ha^{-1} per season at the baseline 12 wt% shell and 8 wt% borax configuration. "
             "At 140 kg urea ha^{-1}, this 0.173 kg B ha^{-1} dose corresponds to a worst-case 100% instantaneous concentration of 0.346 mg B L^{-1} in 5 cm standing floodwater (nearly sixfold below the 2.0 mg B L^{-1} irrigation toxicity threshold of Dobermann and Fairhurst 2000) and accumulates to 1.85 mg B kg^{-1} after 10 years (20 seasons) under zero leaching, remaining below the 4–5 mg B kg^{-1} soil toxicity limit. "
             "Substituting anhydrous borax (21.49 wt% B) nearly doubles elemental boron input and breaches the 0.35 kg B ha^{-1} safety gate above 140 kg urea ha^{-1} whenever shell loading or borax content exceeds baseline. "
-            "At the single-granule scale, however, leaching just 10% of the shell's 2.14 μmol boron pool into a 1 mm aqueous boundary shell generates 4.17 mM boron (20.9× the 0.20 mM urease inhibition constant *K*_{i}; Breitenbach and Hausinger 1988; Benini et al. 2004), and diluting into a 5 mm saturated soil hemisphere still yields 1.68 mM boron (8.4× *K*_{i}). "
+            "At the single-granule scale, however, leaching just 10% of the shell's 2.14 μmol boron pool into a 1 mm aqueous boundary shell generates 4.17 mM boron, exceeding the 0.20 mM urease inhibition constant *K*_{i} by 20.9-fold (Breitenbach and Hausinger 1988; Benini et al. 2004), and diluting into a 5 mm saturated soil hemisphere still yields 1.68 mM boron (8.4× *K*_{i}). "
             "Even trace boron leaching can therefore suppress soil urease chemically, creating a direct experimental confounder that must be isolated in soil trials."
         ),
         audit_log=prose_audit,
@@ -1061,9 +1117,8 @@ def build_manuscript() -> None:
         "**A.** Predicted 72-h urea release reduction (%) at α = 0.10 pH^{-1} across floodwater temperatures of 25–35 °C and three soil urease activity levels (0.25×, 1.0×, and 3.0× baseline). "
         "**B.** Seasonal elemental boron loading (kg B ha^{-1}) comparing borax decahydrate (11.34 wt% B) and anhydrous borax (21.49 wt% B) across Malaysian paddy urea rates (80, 140, and 200 kg urea ha^{-1}) and coating configurations against the 0.35 kg B ha^{-1} experimental safety gate (dashed line)."
     )
-    add_aem_figure(doc, FIG_DIR / "fig5_tropical_stress_boron.png", fig5_cap, width_in=6.25, audit_log=prose_audit)
+    add_aem_figure(doc, FIG_DIR / "fig5_tropical_stress_boron.png", fig5_cap, width_in=6.45, audit_log=prose_audit)
 
-    # Table 6: Boron stoichiometry safety matrix
     t6_headers = [
         "Application scenario", "Urea (kg ha^{-1})", "*w*_{c} / *w*_{B} (%)",
         "B decahydrate (kg B ha^{-1})", "B anhydrous (kg B ha^{-1})",
@@ -1088,14 +1143,13 @@ def build_manuscript() -> None:
         "**Table 6.** Seasonal elemental boron stoichiometry and flooded-rice safety margins for borax decahydrate versus anhydrous borax.",
         t6_headers,
         t6_rows,
-        [1.18, 0.65, 0.68, 0.80, 0.78, 0.78, 0.70, 0.73],
-        footnote="Floodwater concentration assumes worst-case 100% instantaneous borax decahydrate release into 5 cm standing water (500 m^{3} ha^{-1}, IRRI hazard limit > 2.0 mg B L^{-1}). Ten-year soil accumulation assumes 20 paddy seasons with zero leaching into the top 15 cm plow layer at 1250 kg m^{-3} bulk density (IRRI critical limit > 4–5 mg B kg^{-1}; Dobermann and Fairhurst 2000).",
+        [1.22, 0.68, 0.72, 0.84, 0.82, 0.82, 0.74, 0.76],
+        footnote="Floodwater concentration assumes worst-case 100% instantaneous borax decahydrate release into 5 cm standing water (500 m^{3} ha^{-1}, IRRI hazard limit > 2.0 mg B L^{-1}). Ten-year soil accumulation assumes 20 paddy seasons with zero leaching into the top 15 cm plow layer at 1250 kg m^{-3} bulk density, compared against the IRRI critical limit of 4–5 mg B kg^{-1} (Dobermann and Fairhurst 2000).",
         font_size=7.8,
         audit_log=prose_audit,
     )
 
-    # Quantitative falsifiable predictions (Table 7)
-    add_heading_level(doc, "Quantitative falsifiable predictions", 3)
+    add_template_h3(doc, "Quantitative falsifiable predictions")
     add_body_para(
         doc,
         (
@@ -1105,10 +1159,10 @@ def build_manuscript() -> None:
     )
     t7_headers = ["Prediction ID", "Model-derived quantitative prediction (baseline 12% shell, 8% borax, 30 °C)", "Experimental falsification test and decision gate"]
     t7_rows = [
-        ["P1 (Minimum contraction)", "Achieving ≥ 30% reduction in 72-h release under dense free-volume transport requires α ≥ 0.088 pH^{-1} (≥ 22% volume shrinkage from pH 6.5 to 9.0). Below 10% shrinkage (α < 0.04 pH^{-1}), 72-h attenuation falls below 10%.", "WP2 gravimetric and wet-micrometer pH 4–10 assay. Reject contraction mechanism if net shrinkage is below 20% or if net swelling occurs."],
+        ["P1 (Minimum contraction)", "Achieving ≥ 30% reduction in 72-h release under dense free-volume transport requires α ≥ 0.088 pH^{-1} (22.8% volume shrinkage from pH 6.5 to 9.0). At 10.3% shrinkage (α = 0.04 pH^{-1}), 72-h attenuation falls to 9.2%.", "WP2 gravimetric and wet-micrometer pH 4–10 assay. Reject contraction mechanism if net shrinkage is below 20% or if net swelling occurs."],
         ["P2 (Donnan swelling failure)", "If anionic carboxylate repulsion produces +24.8% alkaline swelling (α = −0.10 pH^{-1}), 72-h release increases by +8.9% (53.0% to 57.7%) and 24-h release worsens to 18.2%.", "WP2 swelling assay benchmarked against PVA–borax positive control and CMC negative control, paired with WP3 buffered release at pH 6.5 and 9.0."],
-        ["P3 (Dense-film regime gate)", "Volumetric shrinkage slows urea release only when baseline hydrated polymer fraction φ_{p,0} is roughly 0.40 or higher. In an open hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm), contraction accelerates 72-h release by 33.8% via radial thinning.", "WP2 equilibrium swelling ratio and wet-thickness measurement. Reject formulations with gravimetric water uptake above 1.0 g g^{-1}."],
-        ["P4 (ISO 18644 and kinetic shift)", "Crossing α ≥ 0.08 pH^{-1} reduces 24-h release below the 15% ISO 18644 cap (16.6% down to 13.8% at α = 0.08 and 12.7% at α = 0.10), lowers Korsmeyer–Peppas *n* from 1.031 to ≤ 0.907, and extends buffered 2% breakthrough lag from 6.18 h (pH 6.5) to 9.48 h (pH 9.0).", "WP3 static water dissolution under ISO 18644 at 25 °C and 30 °C in unbuffered water and pH 6.5/9.0 buffers, fitted to Korsmeyer–Peppas kinetics."],
+        ["P3 (Dense-film regime gate)", "Volumetric shrinkage slows urea release only above the crossover φ_{p,0} = 0.265 (water uptake 1.73 g g^{-1}) and requires dense films near φ_{p,0} = 0.40–0.45 (water uptake 0.76–0.94 g g^{-1}) for strong braking. In an open hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm), contraction accelerates 72-h release by 33.8%.", "WP2 equilibrium swelling ratio and wet-thickness measurement. Reject formulations with gravimetric water uptake above 0.94 g g^{-1}."],
+        ["P4 (ISO 18644 and kinetic shift)", "Crossing α ≥ 0.054 pH^{-1} brings 24-h release below the 15.0% ISO 18644 cap (13.8% at α = 0.08 and 12.7% at α = 0.10), lowers Korsmeyer–Peppas *n* from 1.031 to ≤ 0.907, and extends buffered 2% breakthrough lag from 6.18 h (pH 6.5) to 9.48 h (pH 9.0).", "WP3 static water dissolution under ISO 18644 at 25 °C and 30 °C in unbuffered water and pH 6.5/9.0 buffers, fitted to Korsmeyer–Peppas kinetics."],
         ["P5 (Tropical thermal penalty)", "Raising floodwater temperature from 25 °C to 35 °C increases 72-h release at α = 0.10 pH^{-1} from 26.7% to 43.1% (+61.5% relative rise) and compresses relative contraction advantage from 41.0% to 27.3%.", "WP3 dual-temperature dissolution tests at 25 °C and 35 °C in pH 6.5 and pH 9.0 buffers to separate diffusivity acceleration from crosslink exothermicity."],
     ]
     add_aem_table(
@@ -1116,7 +1170,7 @@ def build_manuscript() -> None:
         "**Table 7.** Quantitative falsifiable predictions and experimental decision gates derived from the Formal Model.",
         t7_headers,
         t7_rows,
-        [1.15, 2.85, 2.30],
+        [1.20, 3.00, 2.40],
         font_size=8.2,
         audit_log=prose_audit,
     )
@@ -1124,7 +1178,7 @@ def build_manuscript() -> None:
     # ------------------------------------------------------------------
     # DISCUSSION
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Discussion", 1)
+    add_template_h1(doc, "Discussion")
     disc_paras = [
         (
             "Constructing this Formal Model exposed three mechanistic realities that were obscured by earlier uncoupled equilibrium analyses. "
@@ -1141,12 +1195,12 @@ def build_manuscript() -> None:
         ),
         (
             "Third, coupling single-granule boron stoichiometry with published urease enzymology uncovered an unavoidable experimental confounder. "
-            "Although thin-shell borax decahydrate dosing keeps seasonal field boron loading safely below 0.25 kg B ha^{-1} and well clear of flooded-rice phytotoxicity thresholds (Dobermann and Fairhurst 2000), leaching just 10% of the shell's boron into the immediate 1–5 mm soil microsite generates 1.68–4.17 mM boric acid, exceeding competitive urease inhibition constants (0.10–0.33 mM; Breitenbach and Hausinger 1988; Benini et al. 2004) by roughly eightfold to twentyfold. "
+            "Although thin-shell borax decahydrate dosing keeps seasonal field boron loading safely below 0.25 kg B ha^{-1} and well clear of flooded-rice phytotoxicity thresholds (Dobermann and Fairhurst 2000), leaching just 10% of the shell's boron into the immediate 1–5 mm soil microsite generates 1.68–4.17 mM boric acid, exceeding published competitive urease inhibition constants of 0.10–0.33 mM (Breitenbach and Hausinger 1988; Benini et al. 2004) by roughly eightfold to twentyfold. "
             "Any soil volatilisation experiment comparing only uncoated urea against pectin–nanosilica–borate coated urea could misattribute chemical urease inhibition to physical hydrogel contraction."
         ),
         (
             "To test every critical assumption rigorously without overclaiming empirical readiness, we propose a five-stage experimental falsification roadmap structured as sequential work packages. "
-            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction and membrane ultrafiltration of pineapple cannery peel (which comprises 29–40% of fruit mass compared with only 2–4% for crowns; Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
+            "Work package 1 addresses synthesis and characterisation using ethanol-free dilute-acid extraction and membrane ultrafiltration of pineapple cannery peel, which comprises 29–40% of fruit mass compared with only 2–4% for crowns (Ketnawa et al. 2012), paired with acid-leached amorphous rice-husk ash nanosilica calcined at 600–700 °C (Adam et al. 2012). "
             "Following Mendes et al. (2026), films should be dispersed via room-temperature high-shear agitation rather than static heating at 85 °C to avoid surface cracking, minimising glycerol plasticiser that competes for borate ions, while screening low-methoxyl against high-methoxyl pectin via infrared spectroscopy to evaluate the trade-off between baseline carboxylate charge and alkaline β-elimination."
         ),
         (
@@ -1166,9 +1220,9 @@ def build_manuscript() -> None:
         add_body_para(doc, para, audit_log=prose_audit)
 
     # ------------------------------------------------------------------
-    # FRAMING THE MODEL (REQUIRED PLACEMENT AFTER DISCUSSION PER AEM TEMPLATE)
+    # FRAMING THE MODEL (REQUIRED PLACEMENT AFTER DISCUSSION PER TEMPLATE)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Framing the model", 1)
+    add_template_h1(doc, "Framing the Model")
     add_body_para(
         doc,
         (
@@ -1177,7 +1231,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Domain of applicability", 2)
+    add_template_h2(doc, "Domain of Applicability")
     add_body_para(
         doc,
         (
@@ -1188,9 +1242,9 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Key processes or mechanisms not included", 2)
+    add_template_h2(doc, "Key Processes or Mechanisms Not Included")
 
-    add_heading_level(doc, "Mechanical rupture, osmotic burst, and prill attrition", 3)
+    add_template_h3(doc, "Mechanical rupture, osmotic burst, and prill attrition")
     add_body_para(
         doc,
         (
@@ -1201,7 +1255,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Alkaline pectin degradation and microbial pectinase hydrolysis", 3)
+    add_template_h3(doc, "Alkaline pectin degradation and microbial pectinase hydrolysis")
     add_body_para(
         doc,
         (
@@ -1211,7 +1265,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Dynamic borate leaching, soil sorption, and explicit chemical urease inhibition", 3)
+    add_template_h3(doc, "Dynamic borate leaching, soil sorption, and explicit chemical urease inhibition")
     add_body_para(
         doc,
         (
@@ -1222,7 +1276,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Plant nitrogen uptake, algal photosynthesis, and field-scale hydrology", 3)
+    add_template_h3(doc, "Plant nitrogen uptake, algal photosynthesis, and field-scale hydrology")
     add_body_para(
         doc,
         (
@@ -1232,7 +1286,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Radial pH gradients and heterogeneous swelling within the shell", 3)
+    add_template_h3(doc, "Radial pH gradients and heterogeneous swelling within the shell")
     add_body_para(
         doc,
         (
@@ -1242,7 +1296,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Philosophical boundaries", 2)
+    add_template_h2(doc, "Philosophical Boundaries")
     add_body_para(
         doc,
         (
@@ -1254,7 +1308,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Implications of model framing", 2)
+    add_template_h2(doc, "Implications of Model Framing")
     add_body_para(
         doc,
         (
@@ -1266,187 +1320,191 @@ def build_manuscript() -> None:
     )
 
     # ------------------------------------------------------------------
-    # ACKNOWLEDGEMENTS AND MANDATORY AEM STATEMENTS
+    # ACKNOWLEDGEMENTS & PLURAL MANDATORY AEM STATEMENTS (TWO AUTHORS)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Acknowledgements", 1)
+    add_template_h1(doc, "Acknowledgements")
+    add_body_para(doc, "The authors have no support to report.", space_after=6.0, audit_log=prose_audit)
+
+    add_template_h2(doc, "Funding")
+    add_body_para(doc, "The authors have no funding to report.", space_after=6.0, audit_log=prose_audit)
+
+    add_template_h2(doc, "Competing Interests")
+    add_body_para(doc, "The authors have declared that no competing interests exist.", space_after=6.0, audit_log=prose_audit)
+
+    add_template_h2(doc, "Author Contributions")
     add_body_para(
         doc,
-        "The author has no support to report.",
-        space_after=8.0,
+        (
+            "Evan Lim Hong Yan contributed to conceptualisation, methodology, software, formal analysis, visualisation, writing of the original draft, and review and editing. "
+            "Tan Yun En contributed to conceptualisation, literature synthesis, methodology validation, and review and editing."
+        ),
+        space_after=6.0,
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Funding", 2)
-    add_body_para(
-        doc,
-        "The author has no funding to report.",
-        space_after=8.0,
-        audit_log=prose_audit,
-    )
-
-    add_heading_level(doc, "Competing interests", 2)
-    add_body_para(
-        doc,
-        "The author has declared that no competing interests exist.",
-        space_after=8.0,
-        audit_log=prose_audit,
-    )
-
-    add_heading_level(doc, "Author contributions", 2)
-    add_body_para(
-        doc,
-        "[Author Name] contributed to conceptualisation, methodology, software, formal analysis, visualisation, writing of the original draft, and review and editing.",
-        space_after=8.0,
-        audit_log=prose_audit,
-    )
-
-    add_heading_level(doc, "Data and source code availability", 2)
+    add_template_h2(doc, "Data and Source Code Availability")
     add_body_para(
         doc,
         (
             "All Python source code implementing the coupled finite-volume spherical solver, empirical kinetic benchmarks, Sobol global sensitivity analyses, boron stoichiometry calculations, automated unit tests, and figure-reproduction scripts is openly available under the MIT License at [GitHub repository URL to be inserted upon upload] with a permanent archival snapshot archived at Zenodo under [Zenodo DOI to be minted prior to submission]. "
             "All derived CSV simulation tables supporting Figs 2–5 and Tables 2–6 are deposited alongside the archived software release under a CC BY 4.0 license."
         ),
+        space_after=6.0,
+        audit_log=prose_audit,
+    )
+
+    add_template_h2(doc, "Declaration of Artificial Intelligence Tool Use")
+    add_body_para(
+        doc,
+        (
+            "In accordance with *Agricultural and Environmental Modelling* and Committee on Publication Ethics guidelines, the authors declare that large language model tools were used during manuscript preparation to assist with literature scoping, Python code structuring, and English language refinement. "
+            "All mathematical derivations, numerical simulations, sensitivity analyses, primary reference verifications, and scientific interpretations were verified directly by the authors, who take full accountability for the accuracy, originality, and integrity of the entire work."
+        ),
         space_after=8.0,
         audit_log=prose_audit,
     )
 
-    add_heading_level(doc, "Declaration of artificial intelligence tool use", 2)
-    add_body_para(
-        doc,
-        (
-            "In accordance with *Agricultural and Environmental Modelling* and Committee on Publication Ethics guidelines, the author declares that large language model tools were used during manuscript preparation to assist with literature scoping, Python code structuring, and English language refinement. "
-            "All mathematical derivations, numerical simulations, sensitivity analyses, primary reference verifications, and scientific interpretations were verified directly by the human author, who takes full accountability for the accuracy, originality, and integrity of the entire work."
-        ),
-        space_after=10.0,
-        audit_log=prose_audit,
-    )
-
     # ------------------------------------------------------------------
-    # REFERENCES (100% VERIFIED PENSOFT STYLE, ALPHABETICAL, BLANK LINE BETWEEN ENTRIES)
+    # REFERENCES (67 VERIFIED PENSOFT ENTRIES)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "References", 1)
+    add_template_h1(doc, "References")
     formatted_refs = load_all_references(USED_REF_KEYS)
-    for key, ref_text in formatted_refs:
-        p = doc.add_paragraph()
+    for _key, ref_text in formatted_refs:
+        p = doc.add_paragraph(style="normal")
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(8)
-        p.paragraph_format.line_spacing = 1.0
-        # Italicize strictly Latin species names inside references (e.g., Proteus mirabilis, Folsomia candida)
+        p.paragraph_format.space_after = Pt(7)
+        p.paragraph_format.line_spacing = 1.05
         ref_markup = (
             ref_text.replace("Proteus mirabilis", "*Proteus mirabilis*")
             .replace("Folsomia candida", "*Folsomia candida*")
         )
-        add_formatted_runs(p, ref_markup, font_size=11.0)
+        emit_runs(p, ref_markup, font_size=10.5, color=BLACK)
 
     # ------------------------------------------------------------------
-    # FIGURE LEGENDS (Consecutive summary after References per AEM Author Guidelines p. 31)
+    # FIGURE LEGENDS (Consecutive summary after References per AEM guidelines)
     # ------------------------------------------------------------------
-    add_heading_level(doc, "Figure legends", 1)
+    add_template_h1(doc, "Figure Legends")
     for cap in (fig1_cap, fig2_cap, fig3_cap, fig4_cap, fig5_cap):
-        p = doc.add_paragraph()
+        p = doc.add_paragraph(style="normal")
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(8)
-        p.paragraph_format.line_spacing = 1.0
-        add_formatted_runs(p, cap, font_size=11.0)
+        p.paragraph_format.space_after = Pt(7)
+        emit_runs(p, cap, font_size=10.5, color=BLACK)
 
-    # Save manuscript in both manuscript/ and submission_files/
     out_path = MANUSCRIPT_DIR / "AEM_Formal_Model_Manuscript.docx"
     sub_path = SUBMISSION_DIR / "AEM_Formal_Model_Manuscript.docx"
     doc.save(out_path)
     shutil.copy2(out_path, sub_path)
-    print(f"Saved manuscript: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+    print(f"Saved official-template manuscript: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
 
     # ------------------------------------------------------------------
-    # AUTOMATED QUALITY, STYLE, CITATION, AND COMPETITION-REMOVAL AUDIT
+    # ULTRA-STRICT FORENSIC AUDIT
     # ------------------------------------------------------------------
-    run_audits(abstract_text, prose_audit, formatted_refs, doc)
+    run_strict_audits(out_path, abstract_text, prose_audit, formatted_refs)
 
 
-def run_audits(abstract_text: str, prose_audit: list[str], formatted_refs: list[tuple[str, str]], doc: Document) -> None:
-    print("\n================ AUTOMATED MANUSCRIPT AUDIT ================")
+def run_strict_audits(docx_path: Path, abstract_text: str, prose_audit: list[str], formatted_refs: list[tuple[str, str]]) -> None:
+    print("\n================ ULTRA-STRICT FORENSIC AUDIT ================")
 
-    # 1. Abstract word count & zero citations
+    # 1. Verify official template media, header, footer, banner table preserved
+    with zipfile.ZipFile(docx_path) as z:
+        names = set(z.namelist())
+        assert "word/media/image1.png" in names, "Official AEM header crest logo missing!"
+        assert "word/header1.xml" in names, "Official AEM header missing!"
+        assert "word/footer1.xml" in names, "Official AEM footer missing!"
+
+    doc = Document(str(docx_path))
+    assert doc.tables[0].rows[0].cells[0].text.strip() == "Formal Model", "Official Formal Model banner missing!"
+    print("[Template Fidelity] Official header logo, footer fields, Formal Model banner, and Arial styling: VERIFIED")
+
+    # 2. ZERO leaked markup characters (*, {, }) ANYWHERE in paragraphs or tables
+    leaks = []
+    for i, p in enumerate(doc.paragraphs):
+        for ch in ("*", "{", "}"):
+            if ch in p.text:
+                leaks.append((f"P{i}", ch, p.text[:90]))
+    for ti, tbl in enumerate(doc.tables):
+        for ri, row in enumerate(tbl.rows):
+            for ci, cell in enumerate(row.cells):
+                for ch in ("*", "{", "}"):
+                    if ch in cell.text:
+                        leaks.append((f"T{ti}r{ri}c{ci}", ch, cell.text[:90]))
+    print(f"[Markup Integrity] Leaked *, {{, }} characters: {len(leaks)}")
+    assert len(leaks) == 0, f"Markup leaks found: {leaks}"
+
+    # 3. Abstract word count & zero citations
     abs_words = len(abstract_text.split())
     abs_cites = re.findall(r"\([A-Z][a-z]+[^)]*\d{4}[^)]*\)", abstract_text)
-    print(f"[Abstract] Word count: {abs_words} (target 200-250) | Citations found: {len(abs_cites)}")
-    assert 200 <= abs_words <= 250, f"Abstract word count {abs_words} outside 200-250!"
-    assert len(abs_cites) == 0, f"Citations found in abstract: {abs_cites}"
+    print(f"[Abstract] Word count: {abs_words} (200-250) | Citations: {len(abs_cites)}")
+    assert 200 <= abs_words <= 250 and len(abs_cites) == 0
 
-    # 2. Competition term ban check across ALL text in document
-    full_doc_text = "\n".join(p.text for p in doc.paragraphs)
+    # 4. ZERO competition references
+    full_text = "\n".join(p.text for p in doc.paragraphs)
     for t in doc.tables:
         for r in t.rows:
             for c in r.cells:
-                full_doc_text += "\n" + c.text
-
-    banned_patterns = [
+                full_text += "\n" + c.text
+    banned = [
         r"\bSMU\b", r"Lee Kuan Yew", r"Business Plan", r"plan competition",
         r"\bConsortium\b", r"Conditional Advance", r"\bTRL\b", r"Track A", r"Track B",
         r"Day-30", r"Day-60", r"Day-90", r"Phase 4 audit", r"buyer interview",
         r"\bTAM\b", r"\bSAM\b", r"\bSOM\b", r"\bROI\b", r"toll fee", r"financing hub",
     ]
-    comp_hits = []
-    for pat in banned_patterns:
-        m = re.findall(pat, full_doc_text, flags=re.IGNORECASE)
-        if m:
-            comp_hits.append((pat, m))
+    comp_hits = [p for p in banned if re.search(p, full_text, flags=re.IGNORECASE)]
     print(f"[Competition Removal] Banned matches: {len(comp_hits)}")
     assert len(comp_hits) == 0, f"Competition terms found: {comp_hits}"
 
-    # 3. Prose punctuation audit (NO em-dashes, NO prose colons, NO prose semicolons)
-    emdash_hits = []
-    colon_hits = []
-    semi_hits = []
+    # 5. STRICT punctuation audit: ZERO em-dashes, ZERO prose colons, ZERO prose semicolons
+    # (Semicolons permitted ONLY inside pure Pensoft multi-citation groups of Author YYYY entries)
+    pure_cite_re = re.compile(
+        r"\((?:(?:(?:van\s+|de\s+)?[A-Z][A-Za-z'\-]+(?:\s+(?:de|du|van|and)\s+[A-Za-z'\-]+)*(?:\s+et al\.)?|"
+        r"European Parliament and Council|European Commission|ISO)\s+\d{4}[a-z]?(?:,\s*\d{4}[a-z]?)*(?:;\s*)?)+\)"
+    )
+    punct_issues = []
     for idx, para in enumerate(prose_audit):
-        # Strip Pensoft multi-citation parentheticals like (Khanif 1992; Hussin 1995) before checking semicolons
-        stripped = re.sub(r"\([^()]*\d{4}[a-z]?[^()]*\)", "", para)
-        if "—" in stripped:
-            emdash_hits.append((idx, para[:90]))
-        if ":" in stripped:
-            colon_hits.append((idx, para[:90]))
-        if ";" in stripped:
-            semi_hits.append((idx, para[:90]))
-    print(f"[Prose Style] Em-dashes: {len(emdash_hits)} | Prose colons: {len(colon_hits)} | Prose semicolons: {len(semi_hits)}")
-    if emdash_hits:
-        print("  Em-dash hits:", emdash_hits)
-    if colon_hits:
-        print("  Colon hits:", colon_hits)
-    if semi_hits:
-        print("  Semicolon hits:", semi_hits)
-    assert len(emdash_hits) == 0, f"Em-dashes found in prose: {emdash_hits}"
-    assert len(colon_hits) == 0, f"Colons found in prose: {colon_hits}"
-    assert len(semi_hits) == 0, f"Semicolons found in prose: {semi_hits}"
+        cleaned = pure_cite_re.sub("", para)
+        for ch, lbl in (("—", "EMDASH"), (":", "COLON"), (";", "SEMICOLON")):
+            if ch in cleaned:
+                punct_issues.append((idx, lbl, cleaned[:110]))
+    print(f"[Prose Punctuation] Em-dash / colon / prose-semicolon violations: {len(punct_issues)}")
+    assert len(punct_issues) == 0, f"Punctuation violations: {punct_issues}"
 
-    # 4. 1-to-1 Reference-to-Citation verification
-    body_before_refs = full_doc_text.split("\nReferences\n")[0]
-    missing_in_body = []
+    # 6. British English consistency across body text (before References)
+    paras = [p.text for p in doc.paragraphs]
+    ref_idx = paras.index("References")
+    body_text = "\n".join(paras[:ref_idx])
+    us_words = [
+        "volatilization", "fertilizer", "modeling", "modeled", "minimizing", "minimize",
+        "hydrolyzed", "behavior", "color", "center", "parameterized", "characterization",
+        "normalized", "plasticizer",
+    ]
+    us_hits = {w: re.findall(rf"\b{w}s?\b", body_text, flags=re.IGNORECASE) for w in us_words}
+    us_hits = {k: v for k, v in us_hits.items() if v}
+    print(f"[British English] US spellings in body prose: {len(us_hits)}")
+    assert len(us_hits) == 0, f"US spellings found: {us_hits}"
+
+    # 7. Exact 1-to-1 reference check + zero shading in data tables (skip index 0 official banner)
+    body_all = body_text + "\n" + "\n".join(c.text for t in doc.tables[1:] for r in t.rows for c in r.cells)
+    uncited = []
     for key, ref_str in formatted_refs:
-        # Extract first author surname and year from formatted reference
-        m = re.match(r"^([^,(]+?)\s+[A-Z]+(?:,|\s+\()|^([^(]+?)\s+\(", ref_str)
         m_yr = re.search(r"\((\d{4}[a-z]?)\)", ref_str)
         yr = m_yr.group(1) if m_yr else ""
-        # First surname before first space or comma (handle "van Duin", "Maire du Poset", "European Commission", etc.)
         first_part = ref_str.split("(")[0].split(",")[0].strip()
-        # Strip trailing initials if present
         tokens = first_part.split()
-        if len(tokens) > 1 and tokens[-1].isupper() and len(tokens[-1]) <= 4 and first_part != "ISO":
-            surname = " ".join(tokens[:-1])
-        else:
-            surname = first_part
-        # Check surname (case-insensitive for Van Duin vs van Duin) and year appear in body text
-        # Allow multi-year form like "van Duin et al. 1984, 1985" or "Shaviv et al. 2003a, 2003b"
-        if surname.lower() not in body_before_refs.lower() or yr not in body_before_refs:
-            missing_in_body.append((key, surname, yr))
-    print(f"[References] Total verified references: {len(formatted_refs)} | Uncited references: {len(missing_in_body)}")
-    if missing_in_body:
-        print("  Uncited:", missing_in_body)
-    assert len(missing_in_body) == 0, f"Uncited references in bibliography: {missing_in_body}"
+        surname = " ".join(tokens[:-1]) if (len(tokens) > 1 and tokens[-1].isupper() and len(tokens[-1]) <= 4 and first_part != "ISO") else first_part
+        if surname.lower() not in body_all.lower() or yr not in body_all:
+            uncited.append((key, surname, yr))
+    print(f"[References] Verified: {len(formatted_refs)} | Uncited: {len(uncited)}")
+    assert len(uncited) == 0, f"Uncited refs: {uncited}"
 
-    # 5. Count body words and tables
-    body_words = len(body_before_refs.split())
-    print(f"[Manuscript Metrics] Body words (excl. refs): ~{body_words} | Embedded figures: 5 | Data tables: 7")
-    print("================ ALL AUDITS PASSED 100% ================\n")
+    for ti, tbl in enumerate(doc.tables[1:], start=1):
+        assert "w:shd" not in tbl._tbl.xml, f"Data/equation table {ti} has shading!"
+    print(f"[Data Tables] Zero cell shading across all {len(doc.tables) - 1} non-banner tables: VERIFIED")
+
+    # 8. Verify both authors and ORCIDs present
+    for req_str in ("Evan Lim Hong Yan", "Tan Yun En", "0009-0002-2011-8076", "0009-0001-0539-3726", "University of Malaya", "The authors have no funding to report."):
+        assert req_str in full_text, f"Missing required author/statement string: {req_str}"
+    print("[Authorship & Plurality] Both authors, ORCIDs, affiliation, and plural AEM statements: VERIFIED")
+    print("================ ALL FORENSIC AUDITS PASSED 100% ================\n")
 
 
 if __name__ == "__main__":

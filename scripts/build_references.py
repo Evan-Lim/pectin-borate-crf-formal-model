@@ -115,7 +115,7 @@ NON_DOI_REFS: dict[str, dict] = {
         "type": "standard",
         "authors": [{"family": "ISO", "given": ""}],
         "year": 2016,
-        "title": "ISO 18644:2016 Fertilizers and soil conditioners — Controlled-release fertilizer — General requirements",
+        "title": "ISO 18644:2016 Fertilizers and soil conditioners, controlled-release fertilizer, general requirements",
         "publisher": "International Organization for Standardization, Geneva, 12 pp.",
         "url": "https://www.iso.org/standard/63119.html",
     },

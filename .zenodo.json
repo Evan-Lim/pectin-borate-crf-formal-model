@@ -1,21 +1,29 @@
 {
-  "title": "Coupled pH-swelling-diffusion Formal Model for a hypothesised pectin-rice-husk nanosilica-borate core-shell urea coating (v1.0.0)",
+  "title": "A coupled pH, swelling, and diffusion formal model for a hypothesised pectin, rice-husk nanosilica, and borate core-shell urea coating (v1.0.0)",
   "upload_type": "software",
   "description": "Mass-conserving spherical moving-boundary FVM-MOL PDE-ODE solver, Sobol global sensitivity analysis, and boron stoichiometry suite accompanying the Agricultural and Environmental Modelling Formal Model manuscript.",
   "license": "MIT",
   "version": "1.0.0",
   "keywords": [
+    "ammonia volatilisation",
     "controlled-release fertiliser",
-    "formal model",
-    "hydrogel diffusion",
-    "pectin-borate",
-    "Sobol sensitivity analysis",
-    "urea volatilisation"
+    "global sensitivity analysis",
+    "hydrogel transport",
+    "Malaysian paddy",
+    "moving-boundary diffusion",
+    "spherical granule",
+    "urease kinetics"
   ],
   "creators": [
     {
-      "name": "Author, Corresponding",
-      "affiliation": "Institution Name, City, Country"
+      "name": "Lim Hong Yan, Evan",
+      "affiliation": "Department of Electrical Engineering, Faculty of Engineering, University of Malaya, Kuala Lumpur, Malaysia",
+      "orcid": "0009-0002-2011-8076"
+    },
+    {
+      "name": "Tan, Yun En",
+      "affiliation": "Department of Electrical Engineering, Faculty of Engineering, University of Malaya, Kuala Lumpur, Malaysia",
+      "orcid": "0009-0001-0539-3726"
     }
   ]
 }
