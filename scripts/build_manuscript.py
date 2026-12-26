@@ -520,16 +520,16 @@ def build_manuscript() -> None:
             "This regulatory shift motivates biodegradable agro-waste barrier coatings derived from abundant regional feedstocks such as pineapple cannery peel pectin and amorphous rice-husk ash nanosilica (Adam et al. 2012; Ketnawa et al. 2012; Rodsamran and Sothornvit 2019)."
         ),
         (
-            "A thin core–shell coating combining pectin, rice-husk ash nanosilica, and borax offers a conceptually appealing negative-feedback mechanism because aqueous boric acid ionises to tetrahedral tetrahydroxyborate with a freshwater p*K*_{B}^{0} of 9.237 at 25 °C, matching the ammonium dissociation constant p*K*_{a} = 9.246 within 0.009 pH units at 25 °C (Emerson et al. 1975; Millero 1979; Dickson 1990). "
-            "Because ammonium dissociation shifts more strongly with temperature than boric acid ionisation, this separation widens to 0.103 pH units at 30 °C and 0.213 pH units at 35 °C, creating an intrinsic thermal divergence across tropical floodwaters that must be quantified dynamically. "
-            "Tetrahedral borate forms reversible cyclic esters with carbohydrate vicinal diols under neutral-to-alkaline conditions (van Duin et al. 1984, 1985; Springsteen and Wang 2002; Yan et al. 2004; Peters 2014; Brooks and Sumerlin 2016). "
+            "A thin core–shell coating combining pectin, rice-husk ash nanosilica, and borax decahydrate offers a conceptually appealing negative-feedback hypothesis because aqueous boric acid converts to tetrahedral tetrahydroxyborate with a freshwater p*K*_{B}^{0} of 9.237 at 25 °C, closely matching the ammonium dissociation constant p*K*_{a} = 9.246 with a signed difference p*K*_{a} − p*K*_{B}^{0} = +0.009 pH units at 25 °C (Emerson et al. 1975; Millero 1979; Dickson 1990). "
+            "Because ammonium dissociation shifts more strongly with temperature than boric acid ionisation, this difference reverses sign and widens in magnitude to −0.103 pH units at 30 °C and −0.213 pH units at 35 °C, creating an intrinsic thermal divergence across tropical floodwaters that must be quantified dynamically. "
+            "Tetrahedral borate forms reversible cyclic esters with carbohydrate vicinal diols under neutral-to-alkaline conditions (van Duin et al. 1984, 1985; Springsteen and Wang 2002; Yan et al. 2004; Peters 2014; Brooks and Sumerlin 2016), although speciation and ester formation alone do not guarantee net volumetric contraction. "
             "Spectroscopic work by Mendes et al. (2026) confirmed borate ester formation in polyvinyl-alcohol-free citrus pectin films via infrared absorption bands at 1350–1278 and 1108–1140 cm^{-1}. "
             "However, Mendes et al. (2026) also observed that higher borax loadings reduced tensile strength, raised film hydrophilicity, and failed to prevent partial aqueous solubilisation."
         ),
         (
             "A central unresolved physical question separates established borate ester chemistry from functional alkaline release suppression in pectin coatings. "
-            "Native pectin consists predominantly of linear homogalacturonan bearing *trans*-2,3-diols with much weaker borate affinity than the *cis*-diol apiosyl residues of minor rhamnogalacturonan-II domains (Thakur et al. 1997; Sriamornsak 2003; O'Neill et al. 2004; Chormova et al. 2014). "
-            "Furthermore, pectin galacturonate carboxyls carry an intrinsic p*K*_{a} near 3.5 and remain fully deprotonated across pH 6.5–9.0, while anionic borate ester formation adds further fixed negative charge. "
+            "Native pectin consists predominantly of linear α-(1→4)-D-galacturonic acid homogalacturonan whose pyranose rings present diequatorial *trans*-2,3-diols (with C4 blocked by the glycosidic linkage), exhibiting much weaker borate affinity than the *cis*-diol apiosyl residues of minor rhamnogalacturonan-II domains (Thakur et al. 1997; Sriamornsak 2003; O'Neill et al. 2004; Chormova et al. 2014). "
+            "Furthermore, pectin galacturonate carboxyls exhibit an apparent p*K*_{a} typically spanning 2.9–4.0 depending on degree of esterification and ionic strength (representative value 3.5) and remain nearly completely deprotonated across pH 6.5–9.0, while anionic borate ester formation adds further fixed negative charge. "
             "Published hydrogel fertiliser studies show that anionic polysaccharide coatings such as carboxymethyl cellulose swell and accelerate nutrient efflux at alkaline pH because Donnan electrostatic repulsion dominates over crosslinking (Sarkar et al. 2019; Wang et al. 2026), whereas reversible alkaline contraction has been demonstrated mainly in blends containing synthetic polyvinyl alcohol (Nichakornpong et al. 2023) or remains absent in hydrophilic cellulose–borax networks (Phoothong et al. 2019). "
             "Treating net alkaline contraction in polyvinyl-alcohol-free pectin as an unverified hypothesis rather than an assumed material property is therefore essential for scientific honesty."
         ),
@@ -585,7 +585,7 @@ def build_manuscript() -> None:
         ),
         (
             "To connect mechanistic model outputs with standard controlled-release fertiliser testing protocols, simulated cumulative release curves across the 5–60% release window are benchmarked against the semi-empirical Korsmeyer–Peppas power law (Korsmeyer et al. 1983; Ritger and Peppas 1987) and the Higuchi matrix diffusion law (Higuchi 1961; Lakshani et al. 2023). "
-            "The computational implementation is specified in open-source Python using NumPy for array computation (Harris et al. 2020), SciPy for stiff backward differentiation formula integration and variance-based Sobol sensitivity estimation (Jansen 1999; Saltelli et al. 2010; Virtanen et al. 2020), and Matplotlib for reproducible visualisation (Hunter 2007). "
+            "The computational implementation is specified in open-source Python using NumPy 2.3.5 for array computation (Harris et al. 2020), SciPy 1.18.1 for stiff backward differentiation formula integration via solve_ivp (method BDF) and native variance-based Sobol sensitivity estimation via scipy.stats.sobol_indices using Saltelli–Jansen method saltelli_2010 with bias-corrected accelerated bootstrap confidence intervals (Jansen 1999; Saltelli et al. 2010; Virtanen et al. 2020), and Matplotlib 3.11.2 for reproducible visualisation (Hunter 2007). "
             "All mathematical equations, software modules, unit tests, and data-generation scripts are openly archived to satisfy FAIR modelling standards."
         ),
     ]
@@ -699,7 +699,7 @@ def build_manuscript() -> None:
         (
             "Malaysian flooded paddy water experiences diurnal temperatures spanning 25–35 °C, shifting ammonia dissociation, boric acid ionisation, aqueous urea diffusivity, and core urea saturation concurrently. "
             "Ammonium dissociation follows the freshwater empirical correlation of Emerson et al. (1975) in Equation 5, where *T* is absolute temperature in Kelvin. "
-            "Freshwater boric acid dissociation follows the zero-salinity thermodynamic polynomial of Millero (1979) and Dickson (1990) in Equation 6, augmented with an optional shift parameter Δp*K*_{B} (baseline 0.0) to test apparent acid-strength shifts caused by *cis*-diol esterification or floodwater ionic strength."
+            "Freshwater boric acid dissociation follows the zero-salinity thermodynamic polynomial of Millero (1979) and Dickson (1990) in Equation 6, augmented with an optional phenomenological apparent shift parameter Δp*K*_{B} (baseline 0.0) used in sensitivity tests to explore how lower effective esterification onset or ionic-strength depression of apparent p*K*_{B} alters triggering behaviour."
         ),
         audit_log=prose_audit,
     )
@@ -745,7 +745,7 @@ def build_manuscript() -> None:
             "Two mechanistic corrections distinguish this formulation from conceptual assumptions that place urease catalysis and carboxylate buffering inside the coating shell. "
             "First, native plant and soil bacterial ureases are large multimeric metalloproteins with molecular weights of 480–590 kDa and hydrodynamic diameters of roughly 12–14 nm, as established crystallographically for bacterial *Klebsiella aerogenes* urease and the 540 kDa jack bean hexamer (Jabri et al. 1995; Balasubramanian and Ponnuraj 2010). "
             "Within a dense barrier composite whose effective correlation length is 1.5–7.5 nm, bulky urease enzymes are sterically excluded from the coating interior and hydrolyse urea primarily within an external flooded soil–water microsite layer of thickness *L*_{ms} = 0.5 mm and volume *V*_{ms}. "
-            "Second, pectin galacturonate carboxyl groups carry an intrinsic p*K*_{a} near 3.5 (Thakur et al. 1997; Sriamornsak 2003), meaning that their buffer factor *f*_{pec}(1 − *f*_{pec}) remains below 10^{-3} across pH 6.5–9.0. "
+            "Second, pectin galacturonate carboxyl groups exhibit an apparent p*K*_{a} typically spanning 2.9–4.0 depending on degree of esterification and ionic strength, evaluated here at a representative value of 3.5 (Thakur et al. 1997; Sriamornsak 2003), meaning that their buffer factor *f*_{pec}(1 − *f*_{pec}) remains below 10^{-3} across pH 6.5–9.0. "
             "Pectin carboxylates therefore provide negligible pH buffering in the triggering window, leaving local alkalinity resistance governed by soil pore-water buffer capacity β_{soil} and the coupled borate pool β_{borate}."
         ),
         audit_log=prose_audit,
@@ -802,7 +802,7 @@ def build_manuscript() -> None:
         audit_log=prose_audit,
     )
     add_equation(doc, "*g*_{B}(pH, *T*) = max[0, *f*_{B(OH)4-}(pH, *T*) − *f*_{B(OH)4-}(pH_{0}, *T*)] / [ *f*_{B(OH)4-}(9.0, 25 °C) − *f*_{B(OH)4-}(6.5, 25 °C) ]", 13)
-    add_equation(doc, "*f*_{V}(pH, *T*) = max(φ_{p,0}/φ_{max}, 1 − 2.5 α *g*_{B} (*w*_{B}/0.08)) for α ≥ 0,     min(2.5, 1 − α max(0, pH − pH_{0})) for α < 0", 14)
+    add_equation(doc, "*f*_{V} = max[ φ_{p,0}/φ_{max}, 1 − 2.5 α *g*_{B} (*w*_{B}/0.08) ]  (α ≥ 0),     *f*_{V} = min[ 2.5, 1 − α max(0, pH − pH_{0}) ]  (α < 0)", 14)
     add_equation(doc, "ξ(pH, *T*) = ξ_{0} [ *f*_{V}(pH, *T*) ]^{−*m*}", 15)
     add_body_para(
         doc,
@@ -848,8 +848,9 @@ def build_manuscript() -> None:
         doc,
         (
             "Prior to outward solute diffusion, water permeates the dry coating across an imbibition lag period *t*_{lag} scaling with squared dry thickness and Arrhenius diffusivity, anchored at *t*_{lag,ref} = 2.0 h for a 12 wt% shell at 25 °C with activation energy *E*_{a,hyd} = 18.7 kJ mol^{-1} (Shaviv et al. 2003a; McQuillan et al. 2025). "
-            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 19) and transformed onto a fixed dimensionless radial coordinate η = (*r* − *r*_{c}) / δ(*t*) spanning 0 to 1 across *N* uniform spherical finite-volume shells with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3}). "
-            "Integrating Equation 19 over each moving control volume yields the cell-mass balance in Equation 20, where gradual pH-driven boundary motion maintains a mesh Peclet number |*r*_{o} (dδ/d*t*)| / *D*_{eff} well below 0.01 so convective grid-drift transport is negligible relative to Fickian diffusion."
+            "For *t* ≥ *t*_{lag}, radial urea diffusion across the moving spherical domain *r* ∈ [*r*_{c}, *r*_{c} + δ(*t*)] is governed by Fick's second law in spherical coordinates (Equation 19) and mapped onto a fixed dimensionless radial coordinate η = (*r* − *r*_{c}) / δ(*t*) spanning 0 to 1 across *N* uniform spherical finite-volume shells with moving face radii *r*_{*i*+1/2}(*t*) = *r*_{c} + η_{*i*+1/2} δ(*t*) and cell volumes *V*_{*i*}(*t*) = (4π/3)(*r*_{*i*+1/2}^{3} − *r*_{*i*−1/2}^{3}). "
+            "Applying Reynolds' transport theorem to each moving control volume under a Lagrangian co-moving-fluid assumption (neglecting convective Arbitrary Lagrangian–Eulerian slip flux −4π *r*_{f}^{2} *v*_{f} *C*_{f} across moving faces) yields Equation 20. "
+            "During the rapid initial pH transient near *t* = 10 h, the shell mesh Peclet number |dδ/d*t*| δ / *D*_{eff} peaks transiently at 0.43 before falling below 0.02 by 24 h, and direct verification against a full stationary-fluid Arbitrary Lagrangian–Eulerian flux shifts baseline 72-h release by only 0.49 percentage points (33.53% compared with 34.02%)."
         ),
         audit_log=prose_audit,
     )
@@ -858,12 +859,12 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "Interfacial mass fluxes *Q*_{0}, *Q*_{*i*}, and *Q*_{*N*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equations 21 and 22). "
+            "Interfacial diffusive mass fluxes *Q*_{0}, *Q*_{*i*}, and *Q*_{*N*} (kg s^{-1}) use central concentration differences across adjacent cell centres (Equations 21 and 22) without convective grid-motion terms. "
             "At the inner boundary *r* = *r*_{c}, core concentration remains pinned at *C*_{sat}(*T*) while *M*_{core} ≥ *V*_{core} *C*_{sat}(*T*) and switches continuously to *M*_{core} / *V*_{core} during the decay stage. "
             "At the outer boundary *r*_{o} = *r*_{c} + δ(*t*), series mass-transfer resistance couples the outer half-cell with external film coefficient *k*_{m} = 2.0 × 10^{-7} m s^{-1}. "
             "Setting the stagnant-sphere Sherwood number Sh = 2 *k*_{m} *r*_{o} / *D*_{soil} = 2 at baseline outer radius *r*_{o} = 1.62 mm gives this coefficient for a tortuosity-reduced saturated paddy soil diffusivity *D*_{soil} = 3.23 × 10^{-10} m^{2} s^{-1} (roughly 21% of pure-water *D*_{0} at 30 °C, matching porous-media scaling in McQuillan et al. 2025). "
             "Evaluating the shell Biot number with the baseline hydrated swollen shell thickness δ_{0} = 115.8 μm (at φ_{p,0} = 0.45) yields Bi = *k*_{m} δ_{0} / *D*_{eff,0} ≈ 93, confirming strictly shell-controlled transport. "
-            "Because summing Equation 20 over all *N* cells telescopes exactly to *Q*_{0} − *Q*_{*N*}, total urea mass *M*_{core} + Σ*m*_{*i*} + *M*_{rel} is conserved identically regardless of shell deformation speed."
+            "Because summing Equation 20 over all *N* cells telescopes identically to *Q*_{0} − *Q*_{*N*}, the internal core–shell–outflow mass balance *M*_{core} + Σ*m*_{*i*} + *M*_{rel} = *M*_{core,0} is conserved exactly to floating-point precision, whereas the external microsite inventory *C*_{ext} *V*_{ms} acts as an open compartment losing urea continuously to enzymatic hydrolysis and bulk floodwater exchange (Equation 10)."
         ),
         audit_log=prose_audit,
     )
@@ -938,7 +939,7 @@ def build_manuscript() -> None:
         (
             "In accordance with the optional exploratory behaviour section of the Formal Model framework (Topping et al. 2022), controlled numerical trials were executed to verify numerical accuracy, expose non-obvious constitutive trade-offs, rank parameter sensitivities, and derive concrete falsifiable predictions ahead of empirical testing. "
             "Across grid-refinement trials from *N* = 10 to *N* = 80 radial cells at baseline conditions (*w*_{c} = 12 wt%, *w*_{B} = 8 wt%, α = 0.10 pH^{-1}, 30 °C), predicted 72-h release converged smoothly from 33.523% (*N* = 10) to 33.532% (*N* = 20), 33.534% (*N* = 40), and 33.535% (*N* = 80), demonstrating spatial convergence within 0.003 percentage points between *N* = 20 and *N* = 80. "
-            "Maximum global mass-conservation error remained below 7 × 10^{-13}% across every simulation."
+            "Maximum core–shell–outflow mass-balance error (*M*_{core} + Σ*m*_{*i*} + *M*_{rel} relative to *M*_{core,0}) remained below 7 × 10^{-13}% across every simulation."
         ),
         audit_log=prose_audit,
     )
@@ -961,9 +962,9 @@ def build_manuscript() -> None:
         (
             "Net release suppression occurs only when the coating operates as a dense, low-hydration nanocomposite governed by Lustig–Peppas free-volume collapse (Fig. 2B, C). "
             "At baseline φ_{p,0} = 0.45 (corresponding to an equilibrium water uptake of 0.76 g g^{-1}) and *Y*^{∗} = 1.2, dehydrating the shell to *f*_{V} = 0.742 (α = 0.10 pH^{-1}) elevates φ_{p} to 0.607 and cuts *D*_{eff} by 60.5%, overriding radial thinning to achieve a 36.8% net reduction in 72-h release (53.0% down to 33.5%) and a 71.3% reduction at α = 0.15 pH^{-1}. "
-            "Across baseline parameters at α = 0.10 pH^{-1}, the exact physical crossover where free-volume suppression cancels radial thinning occurs at φ_{p,0} = 0.265 (equilibrium water uptake 1.73 g g^{-1}). "
+            "Across baseline parameters at α = 0.10 pH^{-1}, this model-conditional crossover where free-volume suppression cancels radial thinning occurs at φ_{p,0} = 0.265 (equilibrium water uptake 1.73 g g^{-1}), contingent on the assumed Lustig–Peppas law and baseline diffusivity. "
             "Below that threshold, re-evaluating the identical Lustig–Peppas law in a highly swollen open pectin hydrogel (φ_{p,0} = 0.10, ξ_{0} = 7.5 nm) accelerates 72-h release by 33.8% (from 11.3% to 15.1%). "
-            "This behaviour establishes an explicit material design requirement that a contractile urea coating must be engineered as a dense, low-hydration film with φ_{p,0} around 0.40 or higher (water uptake at or below 0.94 g g^{-1}) rather than an open superabsorbent hydrogel."
+            "This behaviour establishes a model-conditional design principle that a contractile urea coating must operate as a dense, low-hydration film with φ_{p,0} near 0.40 or higher (water uptake at or below 0.94 g g^{-1}) rather than an open superabsorbent hydrogel."
         ),
         audit_log=prose_audit,
     )
@@ -982,9 +983,10 @@ def build_manuscript() -> None:
         (
             "Figure 3 and Table 4 report the full coupled sweep across negative anionic Donnan swelling (α = −0.10 pH^{-1}) through dense borate collapse (α = +0.20 pH^{-1}) under baseline Malaysian paddy conditions (12 wt% shell, 8 wt% borax decahydrate, 30 °C, baseline urease). "
             "If carboxylate repulsion dominates (α = −0.10 pH^{-1}), the shell swells by 24.8% (*f*_{V} = 1.248), elevating 24-h release to 18.2% and accelerating 72-h release by 8.9% relative to the pH-insensitive baseline. "
-            "The pH-insensitive null coating releases 16.6% of its urea within 24 h and therefore fails the ISO 18644 initial release limit of 15% (ISO 2016). "
-            "Introducing borate-gated contraction brings 24-h release below the 15.0% threshold once α exceeds 0.054 pH^{-1} (13.8% at α = 0.08 pH^{-1} and 12.7% at α = 0.10 pH^{-1}), while extending median release time *t*_{50} from 67.4 h (null) to 110.3 h (α = 0.10 pH^{-1}) and 146.7 h (α = 0.12 pH^{-1}). "
-            "At α = 0.20 pH^{-1}, severe free-volume collapse suppresses 72-h release to 6.4% and visibly lowers microsite pH from 8.98 to 8.91 through self-limiting negative feedback (Fig. 3B). "
+            "The pH-insensitive null coating releases 16.6% of its urea within 24 h at 30 °C, exceeding the 15% 24-h initial release cap defined for controlled-release fertilisers in 25 °C static water under ISO 18644 (ISO 2016), used here as a conservative screening benchmark. "
+            "Introducing borate-gated contraction brings simulated 24-h release below 15.0% once α exceeds the model-conditional threshold of 0.054 pH^{-1} (13.8% at α = 0.08 pH^{-1} and 12.7% at α = 0.10 pH^{-1}), while extending median release time *t*_{50} from 67.4 h (null) to 110.3 h (α = 0.10 pH^{-1}) and 146.7 h (α = 0.12 pH^{-1}). "
+            "Because stagnant-floodwater alkalinity dissipation (*k*_{ex,alk}) continuously removes hydroxide, simulated quasi-steady microsite pH settles near 8.98 rather than reaching the imposed 30 °C hydrolysis ceiling pH_{eq} = 9.05. "
+            "At α = 0.20 pH^{-1}, severe free-volume collapse suppresses 72-h release to 6.4% (reaching 7.8% at 168 h) and visibly lowers microsite pH from 8.98 to 8.91 through self-limiting negative feedback (Fig. 3B). "
             "Under constant-pH buffered conditions representing laboratory dissolution assays at α = 0.10 pH^{-1}, shifting buffer pH from 6.5 to 9.0 extends the 2% breakthrough lag time from 6.18 h to 9.48 h and reduces 72-h release from 53.1% to 28.5%."
         ),
         audit_log=prose_audit,
@@ -1035,7 +1037,7 @@ def build_manuscript() -> None:
         t4_headers,
         t4_rows,
         [0.60, 0.58, 0.76, 0.60, 0.60, 0.62, 0.62, 0.54, 1.04, 0.64],
-        footnote="All simulations in Table 4 use the Lustig–Peppas free-volume constitutive law with Nielsen nanosilica tortuosity (Equation 17). Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
+        footnote="All simulations in Table 4 use the Lustig–Peppas free-volume constitutive law with Nielsen nanosilica tortuosity (Equation 17). Baseline configuration uses *r*_{c} = 1.5 mm, *w*_{c} = 12 wt%, *w*_{B} = 8 wt%, φ_{p,0} = 0.45, pH_{0} = 6.5, and baseline urease activity. Korsmeyer–Peppas and Higuchi regressions are fitted across all simulated points within the 5–60% cumulative release window up to 168 h (spanning 5–27.3% at α = 0.15 pH^{-1} and 5–7.8% at α = 0.20 pH^{-1}). Negative 72-h reduction indicates faster release than the pH-insensitive null (α = 0.00 pH^{-1}).",
         font_size=7.8,
         audit_log=prose_audit,
     )
@@ -1044,7 +1046,7 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "Variance-based Sobol global sensitivity analysis was conducted using SciPy's quasi-Monte Carlo Saltelli–Jansen estimator (Saltelli et al. 2010; Virtanen et al. 2020) with base sample size *N*_{base} = 512, random seed 2026, and 1,000 bias-corrected and accelerated (BCa) bootstrap resamples for 95% confidence intervals. "
+            "Variance-based Sobol global sensitivity analysis was conducted in SciPy 1.18.1 using scipy.stats.sobol_indices with the quasi-Monte Carlo Saltelli–Jansen estimator under method saltelli_2010 (Jansen 1999; Saltelli et al. 2010; Virtanen et al. 2020), base sample size *N*_{base} = 512, random seed 2026, and 1,000 bias-corrected and accelerated (BCa) bootstrap resamples via SobolResult.bootstrap for 95% confidence intervals. "
             "All varied parameters were sampled from independent uniform marginals while dry pectin fraction adjusted as *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B} to maintain compositional closure, using *N* = 12 finite-volume cells (agreeing within 0.008 percentage points of *N* = 80 at baseline). "
             "Evaluations covered both a 6-parameter formulation-and-environment space (4,096 PDE evaluations, mean 72-h release 34.4%, SD 15.1 percentage points, Σ*S*_{1} = 0.951) and a 7-parameter space adding a 0.5–2.0× multiplier on baseline *D*_{eff} to capture Flory–Rehner structural uncertainty (4,608 PDE evaluations, mean 72-h release 39.8%, SD 19.9 percentage points, Σ*S*_{1} = 0.863). "
             "Results are presented in Figure 4A and Table 5. "
@@ -1118,7 +1120,7 @@ def build_manuscript() -> None:
         t5_headers,
         t5_rows,
         [1.88, 1.18, 1.18, 1.18, 1.18],
-        footnote="Evaluated via SciPy Saltelli–Jansen estimators (*N*_{base} = 512, seed 2026, 1,000 BCa bootstrap resamples for 95% CIs, independent uniform marginals with *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B}), requiring 4,096 PDE runs for 6 parameters (SD = 15.1 percentage points) and 4,608 PDE runs for 7 parameters (SD = 19.9 percentage points). Small negative Monte Carlo sampling fluctuations near zero (e.g., *m* = −0.0005) are truncated at 0.000 for display.",
+        footnote="Evaluated in SciPy 1.18.1 via scipy.stats.sobol_indices (method saltelli_2010, *N*_{base} = 512, seed 2026, 1,000 BCa bootstrap resamples via SobolResult.bootstrap for 95% CIs, independent uniform marginals with *w*_{pec} = 1 − *w*_{SiO2} − *w*_{B}), requiring 4,096 PDE runs for 6 parameters (SD = 15.1 percentage points) and 4,608 PDE runs for 7 parameters (SD = 19.9 percentage points). Small negative Monte Carlo sampling fluctuations near zero (e.g., *m* = −0.0005) are truncated at 0.000 for display.",
         font_size=7.6,
         audit_log=prose_audit,
     )
@@ -1130,9 +1132,9 @@ def build_manuscript() -> None:
             "Stress testing across Malaysian soil urease activity (0.25×, 1.0×, and 3.0× baseline) and tropical floodwater temperatures (25, 30, and 35 °C) highlights both the adaptive advantage and thermal vulnerability of a borate-gated coating (Fig. 5A). "
             "At 30 °C and α = 0.10 pH^{-1}, raising urease activity from 0.25× to 3.0× drives 72-h microsite pH from 8.76 to 9.03, deepening shell contraction (*f*_{V} from 0.819 to 0.726) and strengthening 72-h release attenuation from 12.0% to 45.2% (*t*_{50} = 123.7 h). "
             "The coating therefore throttles release most strongly in biologically active soils where volatilisation risk is highest. "
-            "Warming floodwater from 25 °C to 35 °C at baseline urease imposes a compounded thermal penalty by accelerating aqueous diffusion (+27.8%), elevating core solubility (+11.9%), lowering the ammonium equilibrium pH ceiling from 9.20 to 8.90, and widening the mismatch between ammonium p*K*_{a} and freshwater boric acid p*K*_{B}^{0} from 0.009 to 0.213 pH units. "
+            "Warming floodwater from 25 °C to 35 °C at baseline urease imposes a compounded thermal penalty by accelerating aqueous diffusion (+27.8%), elevating core solubility (+11.9%), lowering the ammonium equilibrium pH ceiling from 9.20 to 8.90, and widening the signed mismatch p*K*_{a} − p*K*_{B}^{0} from +0.009 to −0.213 pH units. "
             "Consequently, 72-h release rises from 26.7% at 25 °C to 43.1% at 35 °C (+61.5% relative increase), compressing relative contraction advantage from 41.0% to 27.3%. "
-            "Lowering apparent boric acid p*K*_{B}^{0} by Δp*K*_{B} = −0.5 units to represent *cis*-diol ester acidification or floodwater salinity strengthens 72-h attenuation at 30 °C from 36.8% to 81.8%, showing that small chemical shifts in borate binding affinity strongly leverage early contraction."
+            "Applying a phenomenological apparent shift of Δp*K*_{B} = −0.5 units elevates tetrahedral B(OH)_{4}^{-} at pH 8.98 and 30 °C from 37.7% to 65.7%, deepening volume contraction (*f*_{V} from 0.742 to 0.557) and strengthening model-conditional 72-h attenuation from 36.8% to 81.8%, showing that modest downward shifts in effective esterification onset strongly leverage early free-volume collapse."
         ),
         audit_log=prose_audit,
     )
@@ -1143,7 +1145,8 @@ def build_manuscript() -> None:
             "Borax decahydrate (11.34 wt% B) delivers 0.099–0.247 kg B ha^{-1} per season at the baseline 12 wt% shell and 8 wt% borax configuration. "
             "At 140 kg core urea ha^{-1}, this 0.173 kg B ha^{-1} dose corresponds to a worst-case 100% instantaneous concentration of 0.346 mg B L^{-1} in 5 cm standing floodwater (nearly sixfold below the 2.0 mg B L^{-1} irrigation toxicity threshold of Dobermann and Fairhurst 2000) and accumulates to 1.85 mg B kg^{-1} after 10 years (20 seasons) under zero leaching, remaining below the 4–5 mg B kg^{-1} soil toxicity limit. "
             "Substituting anhydrous borax (21.49 wt% B) nearly doubles elemental boron input and breaches the 0.35 kg B ha^{-1} safety gate above 140 kg core urea ha^{-1} whenever shell loading or borax content exceeds baseline. "
-            "At the single-granule scale, however, leaching just 10% of the shell's 2.14 μmol boron pool into a 1 mm aqueous boundary shell generates 4.17 mM boron, exceeding the 0.20 mM urease inhibition constant *K*_{i} by 20.9-fold (Breitenbach and Hausinger 1988; Benini et al. 2004), and diluting into a 5 mm saturated soil hemisphere still yields 1.68 mM boron (8.4× *K*_{i}). "
+            "At the single-granule scale, however, leaching just 10% (0.214 μmol) of the shell's 2.14 μmol boron pool into a 1 mm concentric aqueous boundary shell surrounding the *r*_{c} = 1.5 mm granule (outer radius 2.5 mm, shell volume 51.3 μL) generates 4.17 mM boron, exceeding the 0.20 mM urease inhibition constant *K*_{i} by 20.9-fold (Breitenbach and Hausinger 1988; Benini et al. 2004). "
+            "Diluting the same 0.214 μmol leached boron into the pore water of a 5 mm radius saturated soil hemisphere at porosity 0.50 (excluding the embedded half-granule volume, giving a pore-water volume of 127.4 μL) still yields 1.68 mM boron (8.4× *K*_{i}). "
             "Even trace boron leaching can therefore suppress soil urease chemically, creating a direct experimental confounder that must be isolated in soil trials."
         ),
         audit_log=prose_audit,
@@ -1190,7 +1193,7 @@ def build_manuscript() -> None:
     add_body_para(
         doc,
         (
-            "To anchor pre-registered bench validation, Table 7 consolidates five quantitative, falsifiable predictions derived directly from the Formal Model together with explicit experimental go-or-no-go decision gates."
+            "To anchor pre-registered bench validation, Table 7 consolidates five quantitative, model-conditional falsifiable predictions derived under the baseline Lustig–Peppas dense-film assumptions together with explicit experimental go-or-no-go decision gates."
         ),
         audit_log=prose_audit,
     )
